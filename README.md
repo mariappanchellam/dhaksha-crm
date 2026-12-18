@@ -5,7 +5,7 @@ tracking (15-day SLA) for Dhaksha Unmanned Systems.
 
 **Status: Phase 1 (analysis and design) approved on 18 Dec 2026. Phase 2 (backend and
 database) is in progress:** the API server is in `backend/`, and the application for Android,
-Windows and Linux is in `app/` (first version). The server installs as a Linux service (`infra/README.md`). Web is a later phase. Parked: the meaning of "CIL DIDI" and the AWS server.
+Windows and Linux is in `app/` (first version). The server installs as a Linux service (`infra/README.md`). Web is a later phase. Parked: the meaning of "CIL DIDI".
 
 Private repository: contains internal business design. Do not make it public.
 Raw workbooks, text exports, staging CSVs and reports are kept out of git (see `.gitignore`).
