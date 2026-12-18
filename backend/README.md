@@ -10,7 +10,7 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
 | `server/` | `dhaksha_crm_server`: sign-in, users, masters, crash, inventory, invoice, payments, SLA job |
 | `shared/`, `third_party/monocypher/` | Crypto copied unchanged from Dhaksha_Inventory, so existing accounts keep working |
 | `tools/keytool.cpp` | `crm_keytool`: command-line stand-in for the client side of the login (tests, first admin) |
-| `tests/e2e.py` | End-to-end test against a real PostgreSQL (314 checks) |
+| `tests/e2e.py` | End-to-end test against a real PostgreSQL (321 checks) |
 
 ## What is built
 
@@ -27,7 +27,7 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
   computed), models, components, warehouses, engineers, price lists (draft, approve).
 - **Prices by role**: customers get the customer price incl. GST only, technicians customer prices
   only, dealer price and margin need `price.view_dealer`, Dhaksha's cost is for Chennai only.
-- **Crash flow**: report (customer or Chennai) with offline-safe `clientRef`, duplicate check,
+- **Crash flow**: report (customer, dealer or Chennai) with offline-safe `clientRef`, duplicate check,
   acknowledge, assign, field inspection, repair approval, repair progress, handover, QC, close.
   Every change is in the status history and the audit log.
 - **Inventory**: balances per warehouse with dealer-owned and consignment stock kept apart, an
@@ -119,9 +119,9 @@ These follow the Phase 1 design but were not spelled out in it. Each is easy to 
 
 1. **Sessions** are stored in `refresh_tokens` (hash, 12 hours). Token rotation comes with the Android app.
 2. **`database/api_role.sql`** is new; `schema.sql` is unchanged.
-3. **Who reports a crash**: `seed_roles.sql` gives `crash.report` to the CRM manager and the customer,
-   not to dealer roles, although the workflow diagram mentions the dealer app. The server follows the
-   role list; a dealer role that is given `crash.report` can report, and its report is visible to it.
+3. **Who reports a crash**: the customer, the Chennai CRM manager, and the dealer admin and dealer
+   technician (decided 18 Dec 2026; not the dealer accounts role). A dealer's report is visible to that
+   dealer at once; Chennai still acknowledges and assigns it.
 4. **Duplicate check** looks 24 hours either side of the crash time on the same drone.
 5. **Bill-to** is set at first submission: customer when the crash is out of warranty or the QC
    category is Pilot Error, otherwise Dhaksha. Customer-billed invoices go through the same

@@ -216,7 +216,7 @@ def main():
     ref = str(uuid.uuid4())
     report = {"serialNo": "testsn0001", "crashAt": now, "description": "Hit a tree", "pilotName": "Test Pilot", "clientRef": ref}
     expect(404, call("POST", "/api/crashes", other_customer, report), "customer cannot report on someone else's drone")
-    expect(403, call("POST", "/api/crashes", a_admin, report), "dealer roles have no crash.report in the approved role list")
+    expect(403, call("POST", "/api/crashes", a_acc, report), "dealer accounts role cannot report a crash")
     crash = expect(201, call("POST", "/api/crashes", customer, report), "report crash")["crash"]
     crash_id = crash["crashId"]
     year = time.strftime("%Y")
@@ -476,6 +476,14 @@ def main():
     PASSWORD = "a-new-password-5678"
     expect(403, login("a_tech"), "blocked user cannot sign in")
     PASSWORD = old_password
+
+    # ---- a dealer reports a crash (decision of 18 Dec 2026) ----------------------------------
+    old = time.strftime("%Y-%m-%dT%H:%M:%S+05:30", time.localtime(time.time() - 20 * 86400))
+    d_crash = expect(201, call("POST", "/api/crashes", a_admin, {"serialNo": "testsn0001", "crashAt": old, "description": "Reported by the dealer"}), "dealer reports a crash")["crash"]
+    ok(d_crash["source"] == "DEALER" and d_crash["status"] == "REPORTED", "dealer report is marked as from the dealer")
+    ok(d_crash["crashId"] in [x["crashId"] for x in expect(200, call("GET", "/api/crashes", a_admin), "list A")["crashes"]], "the reporting dealer sees its report")
+    expect(404, call("GET", f"/api/crashes/{d_crash['crashId']}", b_admin), "another dealer cannot open it")
+    ok(d_crash["crashId"] in [x["crashId"] for x in expect(200, call("GET", "/api/crashes", crm), "list CRM")["crashes"]], "Chennai sees the dealer's report")
 
     # ---- audit trail --------------------------------------------------------------------------
     audit = expect(200, call("GET", f"/api/audit?invoiceId={invoice_id}", admin), "audit")["audit"]

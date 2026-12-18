@@ -31,8 +31,8 @@ SELECT r, p FROM (VALUES
  ('CHN_INVENTORY_MANAGER', ARRAY['crash.view_all','inventory.view_all','inventory.dispatch','inventory.adjust','price.view_dealer','price.manage','report.view']),
  ('CHN_FINANCE_MANAGER', ARRAY['crash.view_all','price.view_dealer','invoice.approve','payment.record','report.view']),
  ('MANAGEMENT', ARRAY['crash.view_all','inventory.view_all','price.view_dealer','report.view']),
- ('DEALER_ADMIN', ARRAY['crash.view_own','crash.inspect','crash.update_repair','inventory.view_own','inventory.consume','inventory.request','price.view_dealer','invoice.prepare','payment.view_own','user.manage_own','report.view']),
- ('DEALER_TECHNICIAN', ARRAY['crash.view_own','crash.inspect','crash.update_repair','inventory.view_own','inventory.consume','inventory.request','price.view_customer']),
+ ('DEALER_ADMIN', ARRAY['crash.report','crash.view_own','crash.inspect','crash.update_repair','inventory.view_own','inventory.consume','inventory.request','price.view_dealer','invoice.prepare','payment.view_own','user.manage_own','report.view']),
+ ('DEALER_TECHNICIAN', ARRAY['crash.report','crash.view_own','crash.inspect','crash.update_repair','inventory.view_own','inventory.consume','inventory.request','price.view_customer']),
  ('DEALER_ACCOUNTS', ARRAY['crash.view_own','inventory.view_own','price.view_dealer','invoice.prepare','payment.view_own']),
  ('CUSTOMER', ARRAY['crash.report','crash.view_own','price.view_customer'])
 ) AS m(r, ps), unnest(ps) AS p;
