@@ -1,0 +1,36 @@
+erDiagram
+  DEALERS ||--o{ USERS : employs
+  DEALERS ||--o{ WAREHOUSES : owns
+  DEALERS ||--o{ DEALER_ASSIGNMENTS : receives
+  CUSTOMERS ||--o{ DRONES : owns
+  CUSTOMERS ||--o{ PILOTS : employs
+  DRONE_MODELS ||--o{ DRONES : "model of"
+  DRONE_MODELS ||--o{ BOM_LINES : "bill of materials"
+  COMPONENTS ||--o{ BOM_LINES : "used in"
+  COMPONENTS ||--o{ COMPONENT_PRICES : "priced in"
+  PRICE_LISTS ||--o{ COMPONENT_PRICES : contains
+  SERVICE_ACTIVITIES ||--o{ COMPONENT_PRICES : "standard activity"
+  WAREHOUSES ||--o{ INVENTORY_BALANCES : holds
+  COMPONENTS ||--o{ INVENTORY_BALANCES : "stocked as"
+  INVENTORY_BALANCES ||--o{ INVENTORY_TRANSACTIONS : "ledger (append-only)"
+  DRONES ||--o{ CRASH_REPORTS : "has crashes"
+  PILOTS ||--o{ CRASH_REPORTS : "flew"
+  CRASH_REPORTS ||--o{ CRASH_STATUS_HISTORY : "status trail"
+  CRASH_REPORTS ||--o{ DEALER_ASSIGNMENTS : "assigned to"
+  CRASH_REPORTS ||--o{ FIELD_INSPECTIONS : inspected
+  FIELD_INSPECTIONS ||--o{ INSPECTION_FINDINGS : finds
+  CRASH_REPORTS ||--o{ PARTS_REQUESTS : needs
+  CRASH_REPORTS ||--o{ STOCK_RESERVATIONS : reserves
+  CRASH_REPORTS ||--|| CRASH_INVOICES : "one parent invoice"
+  CRASH_INVOICES ||--o{ INVOICE_REVISIONS : "V1, V2 ..."
+  INVOICE_REVISIONS ||--o{ INVOICE_COMPONENTS : lines
+  INVOICE_REVISIONS ||--o{ INVOICE_SERVICE_CHARGES : lines
+  INVOICE_REVISIONS ||--o{ INVOICE_ALLOWANCES : "TA, DA, stay"
+  INVOICE_REVISIONS ||--o{ INVOICE_APPROVED_AMOUNTS : "approved per category"
+  CRASH_INVOICES ||--o{ PAYMENT_TRANSACTIONS : "paid by category"
+  CRASH_INVOICES ||--o{ INVOICE_SLA_EVENTS : "15-day SLA"
+  CRASH_INVOICES ||--o{ APPROVAL_RECORDS : approvals
+  USERS ||--o{ USER_ROLES : has
+  ROLES ||--o{ USER_ROLES : grants
+  USERS ||--o{ USER_KEYS : "device keys"
+  USERS ||--o{ AUDIT_LOGS : "acts (immutable)"

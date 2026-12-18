@@ -1,0 +1,20 @@
+flowchart TD
+  A[Crash reported: customer app, dealer app or Chennai] --> B[Crash ID created, duplicate check on drone and date]
+  B --> C[Chennai acknowledges and assigns authorised dealer]
+  C --> D[Dealer field inspection: photos, findings, warranty basis]
+  D --> E[Assessment submitted]
+  E --> F{Chennai approves repair?}
+  F -->|No| X[Rejected or blocked, reason recorded]
+  F -->|Yes| G[Parts reserved from dealer stock or parts request to Chennai]
+  G --> H[Repair, parts consumed from inventory ledger]
+  H --> I[Handover to customer, QC]
+  I --> J[Parent invoice V1 submitted: components, service, allowances]
+  J --> K[SLA clock starts at first submission, never reset]
+  K --> L{Chennai verification}
+  L -->|Clarification| M[Dealer answers or submits V2; V1 stays locked]
+  M --> L
+  L -->|Approved per category| N[Payments by category: part or full, UTR, FARMS and PO refs]
+  N --> O{All categories settled?}
+  O -->|No| N
+  O -->|Yes| P[Invoice fully paid, crash closed]
+  K -.-> S[SLA bands: day 0-5 green, 5-10 monitor, 10-12 yellow, 12-15 urgent, 15+ red and escalate]

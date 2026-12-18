@@ -1,0 +1,56 @@
+# Dhaksha dealer CRM
+
+Dealer management, drone crash management, inventory, service invoicing and payment
+tracking (15-day SLA) for Dhaksha Unmanned Systems.
+
+**Status: Phase 1 (analysis and design), waiting for approval.** No application code
+is written yet. Later phases start only after the Phase 1 design is approved.
+
+Private repository: contains internal business design. Do not make it public.
+Raw workbooks, text exports, staging CSVs and reports are kept out of git (see `.gitignore`).
+
+## Layout
+
+| Folder | What it holds | Phase |
+|---|---|---|
+| `docs/` | ER diagram, current and proposed workflows, crash and invoice state machines (Mermaid) | 1 |
+| `database/schema.sql` | Proposed PostgreSQL 16 schema (schema `crm`), with row-level security, append-only ledgers and invoice revisions | 1 |
+| `database/seed_roles.sql` | Proposed roles and permissions | 1 |
+| `database/load_staging.sql` | Loads the import script's staging CSVs into the schema | 1 |
+| `scripts/dhaksha_import.py` | Reads the three workbooks (.xlsx or text export), validates, writes staging CSVs and a findings report | 1 |
+| `scripts/xlsx_inventory.py` | Lists formulas, dropdowns, hidden sheets, merged cells and flowchart shapes in the original .xlsx files | 1 |
+| `backend/` | API service (stack to be confirmed) | 2+ |
+| `web/` | Chennai dashboard and customer web view | 3+ |
+| `android/` | Dealer and technician app (offline-first) | 4+ |
+| `infra/` | AWS deployment (instance to be confirmed) | 7 |
+
+The design document with the analysis, open questions, roles and screen specs is kept
+in the project's Claude Doc "Dhaksha CRM – Excel analysis and system design (stage 1)".
+
+## Running the Phase 1 tools
+
+```bash
+python3 -m pip install openpyxl
+python3 -I scripts/dhaksha_import.py \
+  --customer-price Customer_Price.xlsx \
+  --crm-basic New_CRM_Basic_Details.xlsx \
+  --service-flow CRM_Service_Invoice_Work_Flow.xlsx \
+  --out out --as-of 2026-12-18
+# exit code 0 = clean, 1 = errors to fix in the workbooks, 2 = unreadable input
+python3 -I scripts/xlsx_inventory.py *.xlsx --out out/xlsx_inventory.md
+
+createdb crm
+psql -d crm -v ON_ERROR_STOP=1 -f database/schema.sql
+psql -d crm -v ON_ERROR_STOP=1 -f database/seed_roles.sql
+psql -d crm -v ON_ERROR_STOP=1 -v staging="$PWD/out/staging" \
+  -v price_list_name="Customer Price Jan'26" -v effective_from=2026-01-01 \
+  -f database/load_staging.sql
+```
+
+## Security rules carried into every phase
+
+- No AWS keys, database passwords or private keys in code, config files or the Android app.
+  Secrets come from AWS Secrets Manager and KMS at run time.
+- Keys and signatures add to user login and server-side authorisation; they never replace them.
+- Payments, approvals, inventory movements and audit logs are append-only.
+- Customers never see dealer prices, margins or procurement costs.

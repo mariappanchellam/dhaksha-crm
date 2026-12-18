@@ -1,0 +1,30 @@
+# Business data stays out of the repository
+*.xlsx
+*.xlsm
+*.xls
+*.xlsx.txt
+in/
+out/
+staging/
+reports/
+*.csv
+!docs/samples/*.csv
+# Secrets and local settings
+.env
+.env.*
+*.pem
+*.key
+*.jks
+*.keystore
+local.properties
+# Build and tooling
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+build/
+dist/
+.gradle/
+.idea/
+.vscode/
+.DS_Store

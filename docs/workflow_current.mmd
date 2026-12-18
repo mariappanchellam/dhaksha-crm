@@ -1,0 +1,17 @@
+flowchart TD
+  %% As described in CRM_Service_Invoice_Work_Flow.xlsx (text export)
+  A[Customer reports on WhatsApp] --> B[Service team logs it in tracking sheet]
+  B --> C[CRM ticket raised]
+  C --> D{Who attends?}
+  D -->|Direct engineer DSC| E[Engineer visits, job sheet]
+  E --> F{Warranty?}
+  F -->|In warranty| G[Invoice in ZA, Dhaksha bears material]
+  F -->|Out of warranty| H[Invoice in ZB to CIL or IFFCO]
+  D -->|Service centre ASC| I[SC buys stock from Dhaksha]
+  I --> J[SC repairs, invoices Dhaksha with job sheet]
+  J --> K[Service team checks] --> L[Finance] --> M[FARMS upload] --> N[FARMS approval]
+  N --> O[PO team raises PO] --> P[Finance invoice verification] --> Q[Payment to SC]
+  J -.->|Out of warranty via SC| R[Stock already billed to SC: interim Virtual Plant]
+  G --> Z[Ticket closed]
+  H --> Z
+  Q --> Z
