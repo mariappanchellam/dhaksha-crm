@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Dhaksha CRM
+Comment=Dealer, crash, stock, invoice and payment tracking
+Exec=@EXEC@
+Icon=dhaksha-crm
+Terminal=false
+Categories=Office;
+StartupWMClass=dhaksha_crm

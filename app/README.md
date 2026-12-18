@@ -1,7 +1,7 @@
-# Dhaksha CRM app (Android and Windows)
+# Dhaksha CRM app (Android, Windows and Linux)
 
 One Qt Quick application, built from the same source for Android phones and for
-Windows (it also runs on Linux, which is how it is tested). It talks to the
+Windows and Linux desktops. It talks to the
 server in `backend/` and to nothing else.
 
 What a person sees depends on their permissions from the server: the menu is
@@ -51,6 +51,10 @@ QT_ANDROID=~/Qt/6.11.1/android_arm64_v8a QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/b
 python3 scripts/fetch_qt_windows.py      # once: Qt's MinGW kit for Windows
 scripts/build_windows.sh                 # DhakshaCRM-Setup.exe and a zip
 scripts/test_windows_installer.sh        # installs, runs and removes it under Wine
+
+# Linux packages (x86-64): a .deb and a tar.gz with install.sh. Needs patchelf and dpkg-deb.
+QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/build_linux.sh
+scripts/test_linux_packages.sh build/DhakshaCRM-linux-x64.tar.gz build/dhaksha-crm_1.0.1_amd64.deb
 ```
 
 Each script lists its settings at the top. Build folders and `out/` are ignored by git. **Android updates install only when signed with the same key as the
@@ -60,6 +64,16 @@ The Windows installer installs for the current user (no administrator rights),
 asks for the server address and stores it. Silent install:
 `DhakshaCRM-Setup.exe /S /SERVER=crm.example.in`. It installs the application
 only; the server and its database are set up separately (`backend/README.md`).
+
+The Linux packages carry Qt with them and work on X11 and Wayland desktops.
+
+- `.deb` (Debian, Ubuntu): `sudo apt install ./dhaksha-crm_1.0.1_amd64.deb`; adds a menu entry and
+  the command `dhaksha-crm`. The server address is typed on the sign-in page.
+- `tar.gz` (any distribution): unpack and run `./install.sh [server address]`; installs for the
+  current user under `~/.local/opt/dhaksha-crm`. `install.sh --remove` removes it.
+
+They need a C library at least as new as the build machine's (built on Ubuntu 24.04: glibc 2.38,
+so Ubuntu 24.04, Debian 13, Fedora 39 or later). Build on an older system for older ones.
 
 ## Tests
 
