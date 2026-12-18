@@ -10,6 +10,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;      -- gen_random_uuid()
 -- ---------------------------------------------------------------- enums
 CREATE TYPE party_kind        AS ENUM ('CHENNAI','DEALER','CUSTOMER');
 CREATE TYPE warehouse_owner   AS ENUM ('CHENNAI','DEALER');
+CREATE TYPE stock_ownership   AS ENUM ('DEALER_OWNED','CONSIGNMENT');   -- Maris 18 Dec: dealers hold both kinds
 CREATE TYPE customer_type     AS ENUM ('IFFCO','CIL','CIL_DIDI','RPTO','DEALER_SALE','ITBP','FARMER','OTHER'); -- from Model Details "Customer"
 CREATE TYPE warranty_basis    AS ENUM ('IN_WARRANTY','OUT_OF_WARRANTY','AMC','INSURANCE');               -- Ticket "Warranty Status" + Repair Category
 CREATE TYPE crash_source      AS ENUM ('CUSTOMER_APP','DEALER','CHENNAI','WHATSAPP_IMPORT');
@@ -57,7 +58,7 @@ CREATE TABLE dealers (
   latitude           numeric(9,6),
   longitude          numeric(9,6),
   initial_investment numeric(14,2),                        -- about 5,00,000 per dealer (spec)
-  is_authorized      boolean NOT NULL DEFAULT true,
+  is_authorized      boolean NOT NULL DEFAULT true,           -- Maris 18 Dec: all 10 service partners are authorised
   status             text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED','CLOSED')),
   created_at         timestamptz NOT NULL DEFAULT now(),
   updated_at         timestamptz NOT NULL DEFAULT now()
@@ -273,7 +274,7 @@ CREATE TABLE component_prices (
   activity_id             bigint REFERENCES service_activities,
   PRIMARY KEY (price_list_id, component_id)
 );
-CREATE TABLE service_rates (                     -- TBC: no labour rate exists in the workbooks
+CREATE TABLE service_rates (                     -- optional guide rates only: Maris 18 Dec, service charges vary per job, entered on the invoice and approved line by line
   rate_id        bigserial PRIMARY KEY,
   charge_type    text NOT NULL CHECK (charge_type IN ('INSPECTION','REPAIR','LABOUR_PER_HOUR','TECHNICIAN','OTHER')),
   amount         numeric(14,2) NOT NULL,
@@ -282,7 +283,7 @@ CREATE TABLE service_rates (                     -- TBC: no labour rate exists i
   effective_from date NOT NULL,
   effective_to   date
 );
-CREATE TABLE allowance_policies (                -- TBC: no TA/DA rules exist in the workbooks
+CREATE TABLE allowance_policies (                -- optional guide caps only: travel, food and stay vary per job
   policy_id      bigserial PRIMARY KEY,
   category       ledger_category NOT NULL CHECK (category IN ('TRAVEL','FOOD','ACCOMMODATION','OTHER_EXPENSE')),
   basis          text NOT NULL CHECK (basis IN ('PER_KM','PER_DAY','ACTUAL_WITH_CAP','FLAT')),
@@ -297,6 +298,7 @@ CREATE TABLE allowance_policies (                -- TBC: no TA/DA rules exist in
 CREATE TABLE inventory_balances (
   warehouse_id  bigint REFERENCES warehouses,
   component_id  bigint REFERENCES components,
+  ownership     stock_ownership NOT NULL DEFAULT 'DEALER_OWNED',  -- Chennai warehouses use CONSIGNMENT for Dhaksha-owned stock
   physical_qty  numeric(12,3) NOT NULL DEFAULT 0 CHECK (physical_qty  >= 0),
   reserved_qty  numeric(12,3) NOT NULL DEFAULT 0 CHECK (reserved_qty  >= 0),
   in_transit_qty numeric(12,3) NOT NULL DEFAULT 0 CHECK (in_transit_qty >= 0),
@@ -305,7 +307,7 @@ CREATE TABLE inventory_balances (
   available_qty numeric(12,3) GENERATED ALWAYS AS (physical_qty - reserved_qty) STORED,
   version       int NOT NULL DEFAULT 0,
   updated_at    timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (warehouse_id, component_id),
+  PRIMARY KEY (warehouse_id, component_id, ownership),
   CHECK (reserved_qty <= physical_qty)          -- no double allocation, no negative available stock
 );
 CREATE TABLE inventory_transactions (            -- append-only ledger; balances are updated in the same DB transaction
@@ -313,6 +315,7 @@ CREATE TABLE inventory_transactions (            -- append-only ledger; balances
   txn_type        inv_txn_type NOT NULL,
   warehouse_id    bigint NOT NULL REFERENCES warehouses,
   component_id    bigint NOT NULL REFERENCES components,
+  ownership       stock_ownership NOT NULL DEFAULT 'DEALER_OWNED',
   qty             numeric(12,3) NOT NULL CHECK (qty <> 0),   -- signed effect on the bucket named below
   bucket          text NOT NULL CHECK (bucket IN ('PHYSICAL','RESERVED','IN_TRANSIT','DAMAGED')),
   unit_value      numeric(14,4),                -- valuation at dealer price
@@ -330,6 +333,7 @@ CREATE TABLE stock_reservations (
   reservation_id  bigserial PRIMARY KEY,
   warehouse_id    bigint NOT NULL REFERENCES warehouses,
   component_id    bigint NOT NULL REFERENCES components,
+  ownership       stock_ownership NOT NULL DEFAULT 'DEALER_OWNED',
   qty             numeric(12,3) NOT NULL CHECK (qty > 0),
   invoice_component_id bigint,
   status          text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','CONSUMED','RELEASED')),
@@ -474,11 +478,11 @@ CREATE TABLE crash_invoices (
   invoice_no        text NOT NULL UNIQUE,        -- DHK-INV-2026-00001, kept through every revision
   crash_id          bigint NOT NULL UNIQUE REFERENCES crash_reports,  -- one primary invoice per crash
   dealer_id         bigint NOT NULL REFERENCES dealers,
-  bill_to           text NOT NULL DEFAULT 'DHAKSHA' CHECK (bill_to IN ('DHAKSHA','CUSTOMER')), -- in vs out of warranty (TBC)
+  bill_to           text NOT NULL DEFAULT 'DHAKSHA' CHECK (bill_to IN ('DHAKSHA','CUSTOMER')), -- Dhaksha pays in warranty, AMC and insurance (Maris 18 Dec); out of warranty TBC
   dealer_invoice_ref text,                       -- dealer's own GST invoice number
   status            invoice_status NOT NULL DEFAULT 'DRAFT',
   current_revision  int NOT NULL DEFAULT 1,
-  first_submitted_at timestamptz,                -- SLA clock start; never reset by revisions
+  first_submitted_at timestamptz,                -- SLA clock start = day the invoice is first raised (Maris 18 Dec); never reset by revisions
   verification_started_at timestamptz,
   approved_at       timestamptz,
   payment_initiated_at timestamptz,
@@ -509,7 +513,7 @@ CREATE TABLE invoice_components (
   price_list_id    bigint NOT NULL REFERENCES price_lists,
   qty              numeric(12,3) NOT NULL CHECK (qty > 0),
   procurement_cost numeric(14,4),                -- snapshot, finance only
-  dealer_price     numeric(14,4) NOT NULL,       -- snapshot
+  dealer_price     numeric(14,4) NOT NULL,       -- snapshot; Dhaksha pays the dealer DP + margin (+GST) for parts (Maris 18 Dec)
   dealer_margin_pct numeric(6,4) NOT NULL CHECK (dealer_margin_pct BETWEEN 0 AND 0.5),
   dealer_margin_amt numeric(14,2) GENERATED ALWAYS AS (round(qty * dealer_price * dealer_margin_pct, 2)) STORED,
   component_amt    numeric(14,2) GENERATED ALWAYS AS (round(qty * dealer_price, 2)) STORED,

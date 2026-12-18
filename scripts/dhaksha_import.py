@@ -15,7 +15,7 @@ Usage:
         --customer-price Customer_Price.xlsx \
         --crm-basic New_CRM_Basic_Details.xlsx \
         --service-flow CRM_Service_Invoice_Work_Flow.xlsx \
-        --out ./out [--as-of 2026-12-18] [--margin-min 0.10 --margin-max 0.15]
+        --out ./out [--as-of 2026-12-18] [--margin-min 0.20 --margin-max 0.20]
 
 Exit code: 0 = no ERROR findings, 1 = at least one ERROR finding,
 2 = input could not be read.
@@ -263,7 +263,7 @@ def parse_price_list(book, f, cfg, wbname):
         margins[mpct] += 1
         if mpct is not None and not (cfg.margin_min - 1e-9 <= mpct <= cfg.margin_max + 1e-9):
             f.add("INFO", "conflict", wbname, sheet, rn, "Dealer margin (DM)", f"{mpct:.0%}",
-                  f"Margin outside the {cfg.margin_min:.0%}-{cfg.margin_max:.0%} range in the CRM spec", "Business to confirm the margin rule")
+                  f"Margin differs from the usual {cfg.margin_min:.0%}" if cfg.margin_min == cfg.margin_max else f"Margin outside {cfg.margin_min:.0%}-{cfg.margin_max:.0%}", "Kept as in the price list; confirm it is intended")
         if r not in (0.05, 0.18, 0.12, 0.28, 0.0):
             f.add("WARN", "conflict", wbname, sheet, rn, "GST Rate", get("gst_rate"), "Unusual GST rate", "Finance to confirm")
         act, hrs = get("activity"), get("hours")
@@ -602,8 +602,8 @@ def main(argv=None):
     ap.add_argument("--service-flow", required=True)
     ap.add_argument("--out", default="out")
     ap.add_argument("--as-of", default=dt.date.today().isoformat(), help="date used to compute warranty status")
-    ap.add_argument("--margin-min", type=float, default=0.10)
-    ap.add_argument("--margin-max", type=float, default=0.15)
+    ap.add_argument("--margin-min", type=float, default=0.20)
+    ap.add_argument("--margin-max", type=float, default=0.20)
     cfg = ap.parse_args(argv)
     cfg.as_of = dt.date.fromisoformat(cfg.as_of)
     try:

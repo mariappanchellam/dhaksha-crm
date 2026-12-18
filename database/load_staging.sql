@@ -72,9 +72,9 @@ SELECT b.model_code, b.line_no, b.level, c.component_id, b.qty, b.uom FROM s_bom
 ON CONFLICT DO NOTHING;
 INSERT INTO component_models SELECT DISTINCT bl.component_id, bl.model_code FROM bom_lines bl ON CONFLICT DO NOTHING;
 
--- service partners become dealer records (authorisation flag is set by Chennai later)
+-- service partners become dealer records; all 10 are authorised dealers (Maris, 18 Dec 2026)
 INSERT INTO dealers (dealer_code, sap_vendor_code, legal_name, is_authorized)
-SELECT 'DLR-' || sp_code, sp_code, sp_name, false FROM s_sp
+SELECT 'DLR-' || sp_code, sp_code, sp_name, true FROM s_sp
 ON CONFLICT (sap_vendor_code) DO NOTHING;
 
 INSERT INTO customers (customer_code, customer_type, name)
