@@ -2,8 +2,8 @@
 # No passwords belong in this file. The server reaches the local PostgreSQL through its socket
 # as the system user dhakshacrm, which needs no password.
 
-# Port the applications connect to. 8080 is Dhaksha Inventory's default, so the CRM uses 8090.
-PORT=8090
+# Port the applications connect to. 8080 is used by Dhaksha Inventory; 8470 was chosen as a port no other service on the machine uses.
+PORT=8470
 # 0.0.0.0 = reachable from outside; 127.0.0.1 = only through a local HTTPS proxy such as Caddy.
 ADDRESS=0.0.0.0
 DB_NAME=crm

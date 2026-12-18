@@ -3,7 +3,7 @@
 The server is one Linux service with its own port and its own PostgreSQL database. It can share a
 machine with other services (Dhaksha Live, Dhaksha Inventory): nothing of theirs is touched and
 nothing has to be stopped. Dhaksha Inventory keeps its port (8080 by default) and its SQLite file;
-the CRM uses port **8090** and the PostgreSQL database `crm`.
+the CRM uses port **8470** and the PostgreSQL database `crm`.
 
 No password is stored anywhere: the service runs as the system user `dhakshacrm` and reaches the
 local PostgreSQL through its socket, where PostgreSQL recognises that user without a password.
@@ -15,7 +15,7 @@ local PostgreSQL through its socket, where PostgreSQL recognises that user witho
 - Ubuntu 22.04 or newer, or Debian 12 or newer, on a 64-bit Intel/AMD processor (`uname -m` says
   `x86_64`). An ARM machine (`aarch64`) needs a package built for ARM.
 - About 300 MB of free memory and 1 GB of disk for a start.
-- A free TCP port (8090, or another one).
+- A free TCP port (8470, or another one).
 
 Check first, and keep the output:
 
@@ -46,13 +46,13 @@ sudo ss -ltnp          # which ports are in use, and by what
    Running it twice is harmless: an existing database is left as it is.
 
 3. Open the port in AWS: *EC2 → Instances → the instance → Security → Security group → Edit
-   inbound rules → Add rule*: Custom TCP, port `8090`. For a first test set the source to *My IP*
+   inbound rules → Add rule*: Custom TCP, port `8470`. For a first test set the source to *My IP*
    rather than everyone.
 
-4. Test from any computer: `http://SERVER-ADDRESS:8090/api/health` in a browser answers
+4. Test from any computer: `http://SERVER-ADDRESS:8470/api/health` in a browser answers
    `{"ok":true,"service":"dhaksha-crm"}`.
 
-5. First super admin: start the Dhaksha CRM application, type `SERVER-ADDRESS:8090` as the server
+5. First super admin: start the Dhaksha CRM application, type `SERVER-ADDRESS:8470` as the server
    address, choose *Create an account* and fill in the setup code. The code stops working once a
    super admin exists. Everyone else creates an account and is approved by an administrator.
 
@@ -71,7 +71,7 @@ An update is `sudo apt install ./dhaksha-crm-server_<new version>_amd64.deb`. Re
 
 ## HTTPS: before real use
 
-With a bare address such as `http://15.x.x.x:8090` passwords are still never sent (key login), but
+With a bare address such as `http://15.x.x.x:8470` passwords are still never sent (key login), but
 everything else, including customer data and the session token, crosses the internet readable.
 Use that for a test with made-up data only.
 
@@ -84,7 +84,7 @@ Certificates are issued for names, so real use needs a DNS name (for example
 
   ```
   crm.yourcompany.in {
-      reverse_proxy 127.0.0.1:8090
+      reverse_proxy 127.0.0.1:8470
   }
   ```
 

@@ -6,7 +6,7 @@
 #   sudo dhaksha-crm-server logs         the latest messages of the service
 set -euo pipefail
 APP=/opt/dhaksha-crm-server
-PORT=8090; ADDRESS=0.0.0.0; DB_NAME=crm; DB_USER=dhakshacrm
+PORT=8470; ADDRESS=0.0.0.0; DB_NAME=crm; DB_USER=dhakshacrm
 [ -r /etc/default/dhaksha-crm-server ] && . /etc/default/dhaksha-crm-server
 need_root() { [ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }; }
 as_postgres() { runuser -u postgres -- "$@"; }
