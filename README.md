@@ -3,3 +3,9 @@
 Installer of the server for Ubuntu 22.04+ / Debian 12+ (x86-64). Install steps: `infra/README.md` on branch `claude/phase2-backend`.
 
 sha256 `689c2a39cd60e487f33ba964e096c98ceb5ebc8df5b769eb3131473b976abc82`
+
+## Linux app
+
+`dhaksha-crm_1.0.1_amd64.deb`: the Dhaksha CRM application for Ubuntu 24.04 or newer (x86-64). Install: `sudo apt install ./dhaksha-crm_1.0.1_amd64.deb`
+
+sha256 `3c78455949d430a90d7123af3cc39f7b09dbf2d12533010b3c69e950a8dd1be8`
