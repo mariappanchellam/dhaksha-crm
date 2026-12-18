@@ -115,7 +115,9 @@ and walks a crash from report to full payment, with made-up data only.
 
 ## Choices made where the design left room
 
-These follow the Phase 1 design but were not spelled out in it. Each is easy to change.
+These follow the Phase 1 design but were not spelled out in it. All were confirmed on 18 Dec 2026
+("keep as built"). No account list was given, so no accounts are carried over from Dhaksha_Inventory
+for now; the import command stays available.
 
 1. **Sessions** are stored in `refresh_tokens` (hash, 12 hours). Token rotation comes with the Android app.
 2. **`database/api_role.sql`** is new; `schema.sql` is unchanged.
