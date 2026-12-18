@@ -478,7 +478,7 @@ CREATE TABLE crash_invoices (
   invoice_no        text NOT NULL UNIQUE,        -- DHK-INV-2026-00001, kept through every revision
   crash_id          bigint NOT NULL UNIQUE REFERENCES crash_reports,  -- one primary invoice per crash
   dealer_id         bigint NOT NULL REFERENCES dealers,
-  bill_to           text NOT NULL DEFAULT 'DHAKSHA' CHECK (bill_to IN ('DHAKSHA','CUSTOMER')), -- Dhaksha pays in warranty, AMC and insurance (Maris 18 Dec); out of warranty TBC
+  bill_to           text NOT NULL DEFAULT 'DHAKSHA' CHECK (bill_to IN ('DHAKSHA','CUSTOMER')), -- Maris 18 Dec: Dhaksha pays in warranty, AMC and insurance; the customer pays out of warranty and for pilot error (qc_category 'Pilot Error')
   dealer_invoice_ref text,                       -- dealer's own GST invoice number
   status            invoice_status NOT NULL DEFAULT 'DRAFT',
   current_revision  int NOT NULL DEFAULT 1,
