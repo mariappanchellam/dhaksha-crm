@@ -1,0 +1,491 @@
+#!/usr/bin/env python3
+"""
+End-to-end test of the Dhaksha CRM server against a real PostgreSQL.
+
+It creates a fresh database, loads database/schema.sql, seed_roles.sql and api_role.sql,
+starts the server, and walks one crash from report to full payment through the HTTP API,
+checking dealer isolation, price visibility, stock rules, locked revisions and the SLA job.
+
+    python3 backend/tests/e2e.py --server build/dhaksha_crm_server --keytool build/crm_keytool \
+        [--pg-host 127.0.0.1 --pg-port 5432 --pg-admin postgres]
+
+The PostgreSQL admin login is used only to create the test database and the test API role.
+All test data is made up; no business data is read.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ap = argparse.ArgumentParser()
+ap.add_argument("--server", required=True)
+ap.add_argument("--keytool", required=True)
+ap.add_argument("--pg-host", default="127.0.0.1")
+ap.add_argument("--pg-port", default="5432")
+ap.add_argument("--pg-admin", default="postgres")
+ap.add_argument("--port", default="18080")
+ap.add_argument("--db", default="crm_e2e")
+ap.add_argument("--server-log", default=os.devnull, help="file for the server's own output")
+A = ap.parse_args()
+BASE = f"http://127.0.0.1:{A.port}"
+PASSWORD = "test-password-1234"   # test accounts only
+SETUP_CODE = "e2e-setup-code"
+checks = 0
+
+
+def psql(db, *args, user=None, check=True):
+    cmd = ["psql", "-h", A.pg_host, "-p", A.pg_port, "-U", user or A.pg_admin, "-d", db, "-v", "ON_ERROR_STOP=1", "-qAt", *args]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if check and r.returncode != 0:
+        sys.exit(f"psql failed: {' '.join(cmd)}\n{r.stderr}")
+    return r
+
+
+def sql(statement, check=True):
+    return psql(A.db, "-c", "SET search_path = crm, public; " + statement, check=check)
+
+
+def call(method, path, token=None, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method)
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.status, json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def ok(cond, what):
+    global checks
+    checks += 1
+    if not cond:
+        raise AssertionError(what)
+
+
+def expect(status, result, what):
+    ok(result[0] == status, f"{what}: expected HTTP {status}, got {result[0]} {result[1]}")
+    return result[1]
+
+
+def keytool(*args):
+    env = dict(os.environ, CRM_KEYTOOL_PASSWORD=PASSWORD)
+    return json.loads(subprocess.run([A.keytool, *args], capture_output=True, text=True, env=env, check=True).stdout)
+
+
+def register(login, **fields):
+    k = keytool("register", login)
+    return call("POST", "/api/register", body=dict(login=login, fullName=login.title(), publicKey=k["publicKey"], proof=k["proof"], **fields))
+
+
+def login(name):
+    ch = expect(200, call("POST", "/api/auth/challenge", body={"login": name}), "challenge")
+    sig = keytool("login", name, ch["nonce"])["signature"]
+    return call("POST", "/api/auth/login", body={"challengeId": ch["challengeId"], "signature": sig})
+
+
+server = None
+
+
+def start_server():
+    global server
+    env = dict(os.environ, CRM_SETUP_CODE=SETUP_CODE)
+    server = subprocess.Popen([A.server, "--port", A.port, "--address", "127.0.0.1", "--db-host", A.pg_host, "--db-port", A.pg_port,
+                               "--db-name", A.db, "--db-user", "crm_e2e_api", "--auth-rate-limit", "100000"], env=env, stdout=open(A.server_log, "a"), stderr=subprocess.STDOUT)
+    for _ in range(100):
+        try:
+            if call("GET", "/api/health")[0] == 200:
+                return
+        except OSError:
+            time.sleep(0.1)
+        if server.poll() is not None:
+            sys.exit("server did not start (see --server-log)")
+    sys.exit("server did not answer")
+
+
+def stop_server():
+    if server and server.poll() is None:
+        server.terminate()
+        server.wait(10)
+
+
+def main():
+    # ---- database -----------------------------------------------------------------
+    psql("postgres", "-c", f"DROP DATABASE IF EXISTS {A.db}")
+    psql("postgres", "-c", f"CREATE DATABASE {A.db}")
+    if psql("postgres", "-c", "SELECT 1 FROM pg_roles WHERE rolname = 'crm_e2e_api'").stdout.strip() != "1":
+        psql("postgres", "-c", "CREATE ROLE crm_e2e_api LOGIN")
+    for f in ("schema.sql", "seed_roles.sql"):
+        psql(A.db, "-f", os.path.join(ROOT, "database", f))
+    psql(A.db, "-v", "api_role=crm_e2e_api", "-f", os.path.join(ROOT, "database", "api_role.sql"))
+
+    # The server must refuse a role that would bypass row-level security.
+    r = subprocess.run([A.server, "--port", A.port, "--db-host", A.pg_host, "--db-port", A.pg_port, "--db-name", A.db,
+                        "--db-user", A.pg_admin], capture_output=True, text=True, timeout=30)
+    ok(r.returncode == 1 and "row-level security" in r.stdout, "server must refuse a superuser database role")
+
+    start_server()
+
+    # ---- first super admin, then users ----------------------------------------------
+    expect(403, register("admin", setupCode="wrong"), "wrong setup code")
+    expect(201, register("admin", setupCode=SETUP_CODE), "first admin")
+    admin = expect(200, login("admin"), "admin login")["token"]
+    expect(403, register("admin2", setupCode=SETUP_CODE), "setup code is one-time")
+    me = expect(200, call("GET", "/api/me", admin), "me")
+    ok(me["user"]["roles"] == ["SUPER_ADMIN"], "admin role")
+    expect(401, call("GET", "/api/me", "x" * 43), "bad token")
+
+    def make_user(name, roles, **fields):
+        uid = expect(201, register(name, **fields), f"register {name}")["userId"]
+        expect(403, login(name), f"{name} cannot sign in before approval")
+        expect(200, call("POST", f"/api/users/{uid}/approve", admin, {"roles": roles}), f"approve {name}")
+        return expect(200, login(name), f"{name} login")["token"]
+
+    crm = make_user("crm", ["CHN_CRM_MANAGER"], party="CHENNAI")
+    svc = make_user("svc", ["CHN_SERVICE_MANAGER"], party="CHENNAI")
+    inv = make_user("inv", ["CHN_INVENTORY_MANAGER"], party="CHENNAI")
+    fin = make_user("fin", ["CHN_FINANCE_MANAGER"], party="CHENNAI")
+
+    # ---- masters --------------------------------------------------------------------
+    expect(403, call("POST", "/api/dealers", crm, {"legalName": "X"}), "CRM manager cannot edit masters")
+    dealer_a = expect(201, call("POST", "/api/dealers", admin, {"legalName": "Test Dealer A"}), "dealer A")["dealer"]
+    dealer_b = expect(201, call("POST", "/api/dealers", admin, {"legalName": "Test Dealer B"}), "dealer B")["dealer"]
+    ok(dealer_a["dealerCode"].startswith("DLR-"), "generated dealer code")
+    for code in ("90000001", "90000002"):   # one dealer, two SAP codes
+        expect(200, call("POST", f"/api/dealers/{dealer_a['dealerId']}/sap-codes", admin, {"sapVendorCode": code}), "sap code")
+    expect(200, call("POST", f"/api/dealers/{dealer_b['dealerId']}/sap-codes", admin, {"sapVendorCode": "90000003"}), "sap code B")
+    cust = expect(201, call("POST", "/api/customers", admin, {"name": "Test Farmer Co", "customerType": "OTHER"}), "customer")["customer"]
+    cust2 = expect(201, call("POST", "/api/customers", admin, {"name": "Other Customer", "customerType": "OTHER"}), "customer 2")["customer"]
+    expect(201, call("POST", "/api/models", admin, {"modelCode": "T10", "modelName": "TEST-10", "segment": "Agri"}), "model")
+    today = time.strftime("%Y-%m-%d")
+    drone = expect(201, call("POST", "/api/drones", admin, {"serialNo": "TESTSN0001", "uin": "UATEST0001", "modelCode": "T10",
+                                                            "customerId": cust["customerId"], "saleInvoiceDate": today}), "drone")["drone"]
+    ok(drone["warrantyStatus"] == "In Warranty" and drone["warrantyExpiry"] is not None, "warranty computed (invoice date + 366 days)")
+    old = expect(201, call("POST", "/api/drones", admin, {"serialNo": "TESTSN0002", "modelCode": "T10", "customerId": cust2["customerId"],
+                                                          "saleInvoiceDate": "2020-01-01"}), "old drone")["drone"]
+    ok(old["warrantyStatus"] == "Out Of Warranty", "expired warranty computed")
+    comp = expect(201, call("POST", "/api/components", admin, {"materialCode": "T-100", "description": "Test top plate"}), "component")["component"]
+    comp2 = expect(201, call("POST", "/api/components", admin, {"materialCode": "T-200", "description": "Test arm"}), "component 2")["component"]
+    cid, cid2 = comp["componentId"], comp2["componentId"]
+    wh_c = expect(201, call("POST", "/api/warehouses", admin, {"warehouseCode": "CHN-1", "owner": "CHENNAI", "name": "Chennai stores"}), "wh")["warehouse"]["warehouseId"]
+    wh_a = expect(201, call("POST", "/api/warehouses", admin, {"warehouseCode": "A-1", "owner": "DEALER", "dealerId": dealer_a["dealerId"], "name": "Dealer A"}), "wh A")["warehouse"]["warehouseId"]
+    wh_b = expect(201, call("POST", "/api/warehouses", admin, {"warehouseCode": "B-1", "owner": "DEALER", "dealerId": dealer_b["dealerId"], "name": "Dealer B"}), "wh B")["warehouse"]["warehouseId"]
+
+    # A price list arrives as a DRAFT (as database/load_staging.sql loads it) and is approved in the CRM.
+    sql("INSERT INTO price_lists (name, effective_from) VALUES ('Test list', current_date - 30);"
+        f"INSERT INTO component_prices (price_list_id, component_id, procurement_cost, dealer_price, gst_rate, dealer_margin_pct)"
+        f" VALUES (1, {cid}, 700, 1000, 0.18, 0.20), (1, {cid2}, 300, 500, 0.05, 0.20)")
+    a_admin = make_user("a_admin", ["DEALER_ADMIN"], party="DEALER", dealerCode=dealer_a["dealerCode"])
+    a_tech = make_user("a_tech", ["DEALER_TECHNICIAN"], party="DEALER", dealerCode=dealer_a["dealerCode"])
+    a_acc = make_user("a_acc", ["DEALER_ACCOUNTS"], party="DEALER", dealerCode=dealer_a["dealerCode"])
+    b_admin = make_user("b_admin", ["DEALER_ADMIN"], party="DEALER", dealerCode=dealer_b["dealerCode"])
+    customer = make_user("farmer", ["CUSTOMER"], party="CUSTOMER", customerCode=cust["customerCode"])
+    other_customer = make_user("farmer2", ["CUSTOMER"], party="CUSTOMER", customerCode=cust2["customerCode"])
+
+    ok(expect(200, call("GET", "/api/prices", a_admin), "prices before approval")["prices"] == [], "a draft price list is not in force")
+    expect(403, call("POST", "/api/price-lists/1/approve", fin), "finance cannot approve price lists")
+    expect(200, call("POST", "/api/price-lists/1/approve", inv), "approve price list")
+    p = expect(200, call("GET", "/api/prices", fin), "prices finance")["prices"][0]
+    ok(p["procurementCost"] == 700 and p["dealerPrice"] == 1000 and p["customerBasicPrice"] == 1200 and p["customerPriceInclGst"] == 1416, "Chennai sees cost and computed prices")
+    p = expect(200, call("GET", "/api/prices", a_admin), "prices dealer")["prices"][0]
+    ok("procurementCost" not in p and p["dealerPrice"] == 1000, "dealer sees dealer price, not Dhaksha's cost")
+    p = expect(200, call("GET", "/api/prices", a_tech), "prices technician")["prices"][0]
+    ok("dealerPrice" not in p and "dealerMarginPct" not in p and "procurementCost" not in p and p["customerBasicPrice"] == 1200, "technician sees customer prices only")
+    p = expect(200, call("GET", "/api/prices", customer), "prices customer")["prices"][0]
+    ok(set(p) == {"componentId", "materialCode", "description", "hsnCode", "uom", "gstRate", "customerPriceInclGst"}, "customer sees only the customer price")
+
+    # dealer admin manages only its own users
+    users = expect(200, call("GET", "/api/users", a_admin), "dealer users")["users"]
+    ok({u["login"] for u in users} == {"a_admin", "a_tech", "a_acc"}, "dealer admin lists own users only")
+    b_uid = [u for u in expect(200, call("GET", "/api/users", admin), "all users")["users"] if u["login"] == "b_admin"][0]["userId"]
+    expect(404, call("POST", f"/api/users/{b_uid}/status", a_admin, {"status": "BLOCKED"}), "dealer admin cannot touch another dealer's user")
+    tech_uid = [u for u in users if u["login"] == "a_tech"][0]["userId"]
+    expect(400, call("PUT", f"/api/users/{tech_uid}/roles", a_admin, {"roles": ["CHN_FINANCE_MANAGER"]}), "a dealer user cannot be given a Chennai role")
+
+    # ---- crash: report, duplicate, assignment ----------------------------------------
+    now = time.strftime("%Y-%m-%dT%H:%M:%S+05:30", time.localtime(time.time() - 3600))
+    ref = str(uuid.uuid4())
+    report = {"serialNo": "testsn0001", "crashAt": now, "description": "Hit a tree", "pilotName": "Test Pilot", "clientRef": ref}
+    expect(404, call("POST", "/api/crashes", other_customer, report), "customer cannot report on someone else's drone")
+    expect(403, call("POST", "/api/crashes", a_admin, report), "dealer roles have no crash.report in the approved role list")
+    crash = expect(201, call("POST", "/api/crashes", customer, report), "report crash")["crash"]
+    crash_id = crash["crashId"]
+    year = time.strftime("%Y")
+    ok(crash["crashNo"] == f"DHK-CR-{year}-00001" and crash["status"] == "REPORTED" and crash["source"] == "CUSTOMER_APP", "crash number and state")
+    again = expect(200, call("POST", "/api/crashes", customer, report), "offline retry")
+    ok(again["alreadyReported"] and again["crash"]["crashId"] == crash_id, "same clientRef does not create a second crash")
+    dup = expect(201, call("POST", "/api/crashes", crm, {"droneId": drone["droneId"], "crashAt": now, "description": "Phone report"}), "second report")["crash"]
+    ok([d["crashId"] for d in dup["possibleDuplicates"]] == [crash_id], "duplicate check on drone and time")
+    expect(200, call("POST", f"/api/crashes/{dup['crashId']}/duplicate", crm, {"duplicateOfCrashId": crash_id}), "mark duplicate")
+
+    ok(expect(200, call("GET", "/api/crashes", a_admin), "list A")["crashes"] == [], "dealer sees no unassigned crash")
+    expect(404, call("GET", f"/api/crashes/{crash_id}", a_admin), "dealer cannot open an unassigned crash")
+    expect(404, call("GET", f"/api/crashes/{crash_id}", other_customer), "other customer cannot open the crash")
+    expect(409, call("POST", f"/api/crashes/{crash_id}/assign", crm, {"dealerId": dealer_a["dealerId"]}), "assign needs acknowledgement first")
+    expect(403, call("POST", f"/api/crashes/{crash_id}/status", fin, {"to": "ACKNOWLEDGED"}), "finance cannot acknowledge")
+    expect(200, call("POST", f"/api/crashes/{crash_id}/status", crm, {"to": "ACKNOWLEDGED"}), "acknowledge")
+    expect(409, call("POST", f"/api/crashes/{crash_id}/status", crm, {"to": "CLOSED"}), "illegal jump")
+    expect(200, call("POST", f"/api/crashes/{crash_id}/assign", crm, {"dealerId": dealer_a["dealerId"], "reason": "nearest"}), "assign")
+    ok(len(expect(200, call("GET", "/api/crashes", a_admin), "list A")["crashes"]) == 1, "assigned dealer now sees the crash")
+    ok(expect(200, call("GET", "/api/crashes", b_admin), "list B")["crashes"] == [], "the other dealer sees nothing")
+    expect(404, call("GET", f"/api/crashes/{crash_id}", b_admin), "other dealer cannot open the crash")
+    ok(expect(200, call("GET", "/api/notifications", a_admin), "notifications")["notifications"][0]["eventType"] == "CRASH_ASSIGNED", "dealer notified")
+
+    # ---- inspection and repair approval ----------------------------------------------
+    insp = {"findings": "Top plate cracked", "items": [{"componentId": cid, "action": "REPLACE", "qty": 1}], "clientRef": str(uuid.uuid4())}
+    c = expect(200, call("POST", f"/api/crashes/{crash_id}/inspection", a_tech, insp), "save inspection")["crash"]
+    ok(c["status"] == "FIELD_INSPECTION", "inspection started")
+    expect(403, call("POST", "/api/invoices", a_tech, {"crashId": crash_id}), "technician cannot start invoices")
+    c = expect(200, call("POST", f"/api/crashes/{crash_id}/inspection", a_tech, dict(insp, submit=True)), "submit assessment")["crash"]
+    ok(c["status"] == "ASSESSMENT_SUBMITTED" and c["warrantyBasis"] == "IN_WARRANTY", "assessment submitted, warranty basis from drone dates")
+    expect(409, call("POST", "/api/invoices", a_acc, {"crashId": crash_id}), "no invoice before the repair is approved")
+    expect(403, call("POST", f"/api/crashes/{crash_id}/repair-decision", a_admin, {"approve": True}), "dealer cannot approve its own repair")
+    expect(200, call("POST", f"/api/crashes/{crash_id}/repair-decision", crm, {"approve": True}), "approve repair")
+
+    # ---- stock: opening, parts request, dispatch, receive -----------------------------
+    expect(403, call("POST", "/api/inventory/transactions", a_admin, {"type": "OPENING", "warehouseId": wh_a, "componentId": cid, "qty": 5, "ownership": "DEALER_OWNED"}), "dealer cannot adjust stock")
+    expect(201, call("POST", "/api/inventory/transactions", inv, {"type": "OPENING", "warehouseId": wh_c, "componentId": cid, "qty": 10}), "opening Chennai")
+    expect(201, call("POST", "/api/inventory/transactions", inv, {"type": "OPENING", "warehouseId": wh_a, "componentId": cid2, "qty": 2, "ownership": "DEALER_OWNED"}), "opening dealer")
+    expect(409, call("POST", "/api/inventory/transactions", inv, {"type": "OUTWARD", "warehouseId": wh_c, "componentId": cid, "qty": 11}), "stock cannot go negative")
+    expect(200, call("POST", f"/api/crashes/{crash_id}/status", a_tech, {"to": "PARTS_REQUESTED"}), "parts requested")
+    pr = expect(201, call("POST", "/api/parts-requests", a_admin, {"crashId": crash_id, "lines": [{"componentId": cid, "qty": 2}], "submit": True}), "parts request")["partsRequest"]
+    pr_id = pr["partsRequestId"]
+    ok(pr["requestNo"] == f"DHK-PR-{year}-00001" and pr["status"] == "SUBMITTED", "request number")
+    expect(404, call("GET", f"/api/parts-requests/{pr_id}", b_admin), "other dealer cannot see the request")
+    transfer_body = {"partsRequestId": pr_id, "fromWarehouseId": wh_c, "toWarehouseId": wh_a, "toOwnership": "CONSIGNMENT",
+                     "lines": [{"componentId": cid, "qty": 2}], "courier": "Test courier"}
+    expect(409, call("POST", "/api/transfers", inv, transfer_body), "dispatch needs approval first")
+    expect(200, call("POST", f"/api/parts-requests/{pr_id}/decision", inv, {"approve": True}), "approve request")
+    expect(400, call("POST", "/api/transfers", inv, dict(transfer_body, toWarehouseId=wh_b)), "cannot dispatch to another dealer's warehouse")
+    expect(409, call("POST", "/api/transfers", inv, dict(transfer_body, lines=[{"componentId": cid, "qty": 3}])), "cannot send more than requested")
+    tr = expect(201, call("POST", "/api/transfers", inv, transfer_body), "dispatch")["transfer"]
+    bal = expect(200, call("GET", f"/api/inventory/balances?componentId={cid}", inv), "balances")["balances"]
+    by_wh = {b["warehouseId"]: b for b in bal}
+    ok(by_wh[wh_c]["physicalQty"] == 8 and by_wh[wh_a]["inTransitQty"] == 2 and by_wh[wh_a]["physicalQty"] == 0, "stock left Chennai and is in transit")
+    expect(404, call("POST", f"/api/transfers/{tr['transferId']}/receive", b_admin, {}), "another dealer cannot receive it")
+    expect(200, call("POST", f"/api/transfers/{tr['transferId']}/receive", a_tech, {}), "receive")
+    bal = expect(200, call("GET", "/api/inventory/balances", a_admin), "dealer balances")["balances"]
+    ok({b["warehouseId"] for b in bal} == {wh_a}, "dealer sees only its own warehouse")
+    ok([b for b in bal if b["componentId"] == cid][0]["physicalQty"] == 2 and [b for b in bal if b["componentId"] == cid][0]["ownership"] == "CONSIGNMENT", "received as consignment stock")
+    ok(expect(200, call("GET", f"/api/parts-requests/{pr_id}", a_admin), "request")["partsRequest"]["status"] == "RECEIVED", "request received")
+    expect(200, call("POST", f"/api/crashes/{crash_id}/status", a_tech, {"to": "PARTS_AVAILABLE"}), "parts available")
+    expect(200, call("POST", f"/api/crashes/{crash_id}/status", a_tech, {"to": "REPAIR_IN_PROGRESS"}), "repair in progress")
+
+    # ---- parts on the crash: reserve, consume ------------------------------------------
+    part = {"componentId": cid, "qty": 1, "warehouseId": wh_a, "ownership": "CONSIGNMENT"}
+    expect(403, call("POST", f"/api/crashes/{crash_id}/parts", a_acc, part), "accounts role does not record parts")
+    expect(404, call("POST", f"/api/crashes/{crash_id}/parts", b_admin, part), "other dealer cannot record parts")
+    expect(409, call("POST", f"/api/crashes/{crash_id}/parts", a_tech, dict(part, qty=3)), "cannot reserve more than is in stock")
+    expect(404, call("POST", f"/api/crashes/{crash_id}/parts", a_tech, dict(part, warehouseId=wh_b)), "cannot use another dealer's warehouse")
+    res = expect(201, call("POST", f"/api/crashes/{crash_id}/parts", a_tech, part), "reserve part")
+    invoice_id = res["invoiceId"]
+    line = res["parts"][0]
+    ok(line["stockStatus"] == "RESERVED" and "dealerPrice" not in line and line["customerPrice"] == 1200, "technician sees the part without dealer price")
+    res2 = expect(201, call("POST", f"/api/crashes/{crash_id}/parts", a_tech, dict(part, componentId=cid2, ownership="DEALER_OWNED", action="CONSUME")), "consume dealer-owned part")
+    line2 = [l for l in res2["parts"] if l["componentId"] == cid2][0]
+    # second part turns out not to be needed: remove it and put the stock back
+    expect(200, call("DELETE", f"/api/crashes/{crash_id}/parts/{line2['lineId']}?returnStock=1", a_tech), "remove part, return stock")
+    bal = {(b["componentId"], b["ownership"]): b for b in expect(200, call("GET", "/api/inventory/balances", a_admin), "balances")["balances"]}
+    ok(bal[(cid2, "DEALER_OWNED")]["physicalQty"] == 2 and bal[(cid, "CONSIGNMENT")]["reservedQty"] == 1 and bal[(cid, "CONSIGNMENT")]["availableQty"] == 1, "balances after reserve and return")
+
+    invoice = expect(200, call("GET", f"/api/invoices/{invoice_id}", a_acc), "invoice")["invoice"]
+    ok(invoice["invoiceNo"] == f"DHK-INV-{year}-00001" and invoice["status"] == "DRAFT" and invoice["billTo"] == "DHAKSHA", "draft invoice created with the first part")
+    ok(invoice["sapVendorCode"] is None, "dealer with two SAP codes must choose one")
+    expect(403, call("GET", f"/api/invoices/{invoice_id}", a_tech), "technician has no invoice access")
+    expect(404, call("GET", f"/api/invoices/{invoice_id}", b_admin), "other dealer cannot open the invoice")
+    expect(403, call("GET", f"/api/invoices/{invoice_id}", customer), "customer has no invoice access")
+    expect(409, call("POST", "/api/invoices", a_acc, {"crashId": crash_id}), "one invoice per crash")
+    expect(400, call("PUT", f"/api/invoices/{invoice_id}", a_acc, {"sapVendorCode": "90000003"}), "cannot use another dealer's SAP code")
+    expect(200, call("PUT", f"/api/invoices/{invoice_id}", a_acc, {"sapVendorCode": "90000002", "dealerInvoiceRef": "A/26/001"}), "choose SAP code")
+    expect(201, call("POST", f"/api/invoices/{invoice_id}/service-charges", a_acc, {"chargeType": "REPAIR", "amount": 2000, "gstRate": 0.18, "note": "Top plate replacement"}), "service charge")
+    expect(201, call("POST", f"/api/invoices/{invoice_id}/allowances", a_acc, {"category": "TRAVEL", "amount": 500, "km": 60}), "travel")
+    invoice = expect(201, call("POST", f"/api/invoices/{invoice_id}/allowances", a_acc, {"category": "FOOD", "amount": 300}), "food")["invoice"]
+    food_line = [l for l in invoice["revisions"][0]["allowances"] if l["category"] == "FOOD"][0]["lineId"]
+    claimed = invoice["revisions"][0]["claimed"]
+    # part: DP 1000 + margin 200, GST 18% on 1200 = 216; service 2000 + GST 360
+    ok(claimed == {"COMPONENT": 1000, "DEALER_MARGIN": 200, "SERVICE": 2000, "TRAVEL": 500, "FOOD": 300, "ACCOMMODATION": 0, "OTHER_EXPENSE": 0, "TAX": 576, "total": 4576}, f"claimed totals {claimed}")
+
+    expect(409, call("POST", f"/api/invoices/{invoice_id}/submit", a_acc, {}), "cannot submit with a part only reserved")
+    expect(200, call("POST", f"/api/crashes/{crash_id}/parts/{line['lineId']}/consume", a_tech, {}), "use the reserved part")
+    expect(409, call("POST", f"/api/invoices/{invoice_id}/submit", a_acc, {}), "cannot submit before the repair is completed")
+    for to in ("REPAIR_COMPLETED", "CUSTOMER_HANDOVER", "QC_PENDING"):
+        expect(200, call("POST", f"/api/crashes/{crash_id}/status", a_tech, {"to": to}), to)
+    expect(403, call("POST", f"/api/crashes/{crash_id}/status", a_tech, {"to": "CLOSED"}), "dealer cannot pass QC")
+    expect(200, call("POST", f"/api/crashes/{crash_id}/status", svc, {"to": "CLOSED", "qcCategory": "Component Failure"}), "QC and close")
+    c = expect(200, call("GET", f"/api/crashes/{crash_id}", customer), "customer view")["crash"]
+    ok(c["status"] == "CLOSED" and c["invoice"] is None and "inspections" not in c and len(c["history"]) >= 12, "customer sees status trail but no invoice")
+
+    # ---- invoice: submit, lock, clarification, revision ---------------------------------
+    invoice = expect(200, call("POST", f"/api/invoices/{invoice_id}/submit", a_acc, {}), "submit V1")["invoice"]
+    ok(invoice["status"] == "SUBMITTED" and invoice["firstSubmittedAt"] and invoice["sla"]["band"] == "GREEN" and invoice["sla"]["ageDays"] == 0, "SLA clock started")
+    first_submitted = invoice["firstSubmittedAt"]
+    expect(409, call("POST", f"/api/invoices/{invoice_id}/allowances", a_acc, {"category": "FOOD", "amount": 1}), "submitted revision is locked")
+    expect(409, call("POST", f"/api/crashes/{crash_id}/parts", a_tech, part), "no new parts on a locked revision")
+    ok(sql("UPDATE invoice_allowances SET amount = 1", check=False).returncode != 0, "database itself refuses edits to a locked revision")
+    ok(sql("UPDATE crash_invoices SET first_submitted_at = now() - interval '1 day'", check=False).returncode != 0, "database refuses to move the SLA start")
+    expect(403, call("POST", f"/api/invoices/{invoice_id}/approve", svc, {}), "service manager cannot approve financially")
+    expect(409, call("POST", f"/api/invoices/{invoice_id}/approve", fin, {}), "approval needs verification state")
+    expect(200, call("POST", f"/api/invoices/{invoice_id}/start-verification", svc, {}), "start verification")
+    expect(409, call("POST", f"/api/invoices/{invoice_id}/approve", fin, {}), "finance cannot approve before technical verification")
+    expect(200, call("POST", f"/api/invoices/{invoice_id}/clarify", svc, {"remarks": "Travel km looks high"}), "clarify")
+    expect(403, call("POST", f"/api/invoices/{invoice_id}/revisions", fin, {"reason": "x"}), "only the dealer revises")
+    invoice = expect(201, call("POST", f"/api/invoices/{invoice_id}/revisions", a_acc, {"reason": "Corrected travel"}), "start V2")["invoice"]
+    v2 = invoice["revisions"][1]
+    ok(v2["kind"] == "REVISED" and v2["status"] == "DRAFT" and len(v2["components"]) == 1 and v2["components"][0]["carriedFromLineId"] == line["lineId"], "V2 copies the lines forward")
+    travel_v2 = [l for l in v2["allowances"] if l["category"] == "TRAVEL"][0]["lineId"]
+    food_v2 = [l for l in v2["allowances"] if l["category"] == "FOOD"][0]["lineId"]
+    expect(200, call("DELETE", f"/api/invoices/{invoice_id}/allowances/{travel_v2}", a_acc), "remove travel in V2")
+    expect(404, call("DELETE", f"/api/invoices/{invoice_id}/allowances/{food_line}", a_acc), "V1 lines cannot be removed")
+    expect(201, call("POST", f"/api/invoices/{invoice_id}/allowances", a_acc, {"category": "TRAVEL", "amount": 400, "km": 48}), "corrected travel")
+    invoice = expect(200, call("POST", f"/api/invoices/{invoice_id}/submit", a_acc, {}), "submit V2")["invoice"]
+    ok(invoice["status"] == "VERIFICATION_PENDING" and invoice["currentRevision"] == 2 and invoice["firstSubmittedAt"] == first_submitted, "V2 submitted, SLA start unchanged")
+    ok([r["status"] for r in invoice["revisions"]] == ["SUPERSEDED", "SUBMITTED"] and invoice["revisions"][0]["locked"], "V1 superseded and still locked")
+    ok([e["event"] for e in invoice["slaEvents"]] == ["CLOCK_START", "CLARIFICATION_OUT", "CLARIFICATION_BACK"], "SLA events recorded")
+
+    # ---- approval per category, payments -------------------------------------------------
+    expect(200, call("POST", f"/api/invoices/{invoice_id}/verify", svc, {"remarks": "Matches job sheet"}), "technical verification")
+    expect(400, call("POST", f"/api/invoices/{invoice_id}/approve", fin, {"amounts": {"SERVICE": 2500}}), "cannot approve more than claimed")
+    expect(400, call("POST", f"/api/invoices/{invoice_id}/approve", fin, {"amounts": {"SERVICE": 1500}}), "approving less needs a reason")
+    invoice = expect(200, call("POST", f"/api/invoices/{invoice_id}/approve", fin, {"rejectAllowanceIds": [food_v2], "amounts": {"SERVICE": 1500}, "remarks": "Service capped; food bill missing"}), "approve")["invoice"]
+    cats = {c["category"]: c for c in invoice["categories"]}
+    ok(invoice["status"] == "APPROVED" and cats["COMPONENT"]["approved"] == 1000 and cats["DEALER_MARGIN"]["approved"] == 200 and cats["SERVICE"]["approved"] == 1500
+       and cats["TRAVEL"]["approved"] == 400 and cats["FOOD"]["approved"] == 0 and cats["TAX"]["approved"] == 576, f"approved per category {cats}")
+    decisions = {l["category"]: l["decision"] for l in invoice["revisions"][1]["allowances"]}
+    ok(decisions == {"FOOD": "REJECT", "TRAVEL": "APPROVE"}, "line by line decisions")
+    expect(403, call("POST", f"/api/invoices/{invoice_id}/payments", svc, {"category": "COMPONENT", "amount": 1, "paidOn": today, "utr": "X"}), "service manager cannot record payments")
+    pay = {"paidOn": today, "utr": "UTR0001", "farmsRef": "FARMS-1", "poNo": "PO-1"}
+    expect(409, call("POST", f"/api/invoices/{invoice_id}/payments", fin, dict(pay, category="COMPONENT", amount=1000.01)), "cannot overpay a category")
+    expect(409, call("POST", f"/api/invoices/{invoice_id}/payments", fin, dict(pay, category="FOOD", amount=300)), "cannot pay a rejected category")
+    r = expect(201, call("POST", f"/api/invoices/{invoice_id}/payments", fin, dict(pay, category="COMPONENT", amount=600)), "part payment")
+    ok(r["payment"]["paymentNo"] == f"DHK-PAY-{year}-00001" and r["invoice"]["status"] == "PARTIALLY_PAID", "partially paid")
+    ok(sql("UPDATE payment_transactions SET amount = 1", check=False).returncode != 0 and sql("DELETE FROM payment_transactions", check=False).returncode != 0, "payments are append-only in the database")
+    for category, amount in (("COMPONENT", 400), ("DEALER_MARGIN", 200), ("SERVICE", 1500), ("TRAVEL", 400)):
+        r = expect(201, call("POST", f"/api/invoices/{invoice_id}/payments", fin, dict(pay, category=category, amount=amount)), f"pay {category}")
+    ok(r["invoice"]["status"] == "PARTIALLY_PAID", "still open until every category is settled")
+    r = expect(201, call("POST", f"/api/invoices/{invoice_id}/payments", fin, dict(pay, category="TAX", amount=576)), "pay tax")
+    ok(r["invoice"]["status"] == "FULLY_PAID" and r["invoice"]["fullyPaidAt"] and r["invoice"]["slaEvents"][-1]["event"] == "CLOCK_STOP", "fully paid, clock stopped")
+    r = expect(201, call("POST", f"/api/invoices/{invoice_id}/payments", fin, dict(pay, category="TAX", amount=-76, kind="REVERSAL", remarks="Wrong amount")), "reversal")
+    ok(r["invoice"]["status"] == "PARTIALLY_PAID" and r["invoice"]["fullyPaidAt"] is None, "a reversal re-opens the invoice")
+    expect(201, call("POST", f"/api/invoices/{invoice_id}/payments", fin, dict(pay, category="TAX", amount=76, utr="UTR0002")), "pay again")
+    ok(len(expect(200, call("GET", "/api/payments", a_acc), "dealer payments")["payments"]) == 8, "dealer sees its payments")
+    ok(expect(200, call("GET", "/api/payments", b_admin), "other dealer payments")["payments"] == [], "other dealer sees no payments")
+    ok(expect(200, call("GET", "/api/invoices", b_admin), "other dealer invoices")["invoices"] == [], "other dealer sees no invoices")
+
+    # ---- out-of-warranty crash: billed to the customer; SLA escalation ---------------------
+    crash2 = expect(201, call("POST", "/api/crashes", crm, {"serialNo": "TESTSN0002", "crashAt": now, "description": "Pilot error"}), "crash 2")["crash"]["crashId"]
+    expect(200, call("POST", f"/api/crashes/{crash2}/status", crm, {"to": "ACKNOWLEDGED"}), "ack 2")
+    expect(200, call("POST", f"/api/crashes/{crash2}/assign", crm, {"dealerId": dealer_b["dealerId"]}), "assign 2")
+    expect(200, call("POST", f"/api/crashes/{crash2}/inspection", b_admin, {"findings": "Arm bent", "submit": True}), "inspect 2")
+    expect(200, call("POST", f"/api/crashes/{crash2}/repair-decision", crm, {"approve": True}), "approve 2")
+    for to in ("REPAIR_IN_PROGRESS", "REPAIR_COMPLETED"):
+        expect(200, call("POST", f"/api/crashes/{crash2}/status", b_admin, {"to": to}), to)
+    inv2 = expect(201, call("POST", "/api/invoices", b_admin, {"crashId": crash2}), "invoice 2")["invoice"]
+    ok(inv2["billTo"] == "CUSTOMER" and inv2["sapVendorCode"] == "90000003", "out of warranty is billed to the customer; single SAP code filled in")
+    expect(201, call("POST", f"/api/invoices/{inv2['invoiceId']}/service-charges", b_admin, {"chargeType": "REPAIR", "amount": 1000, "gstRate": 0.18}), "service 2")
+    expect(200, call("POST", f"/api/invoices/{inv2['invoiceId']}/submit", b_admin, {}), "submit 2")
+    expect(404, call("GET", f"/api/invoices/{inv2['invoiceId']}", a_admin), "dealer A cannot open dealer B's invoice")
+
+    # Age the second invoice by 16 days (test only: the guard trigger is bypassed as superuser), restart, let the SLA job run.
+    stop_server()
+    sql(f"SET session_replication_role = replica; UPDATE crash_invoices SET first_submitted_at = now() - interval '16 days' WHERE invoice_id = {inv2['invoiceId']}")
+    sql("INSERT INTO users (login, full_name, party, status) VALUES ('boss', 'Boss', 'CHENNAI', 'ACTIVE'); INSERT INTO user_roles SELECT user_id, 'MANAGEMENT' FROM users WHERE login = 'boss'")
+    start_server()
+    time.sleep(1.0)
+    fin = expect(200, login("fin"), "finance login after restart")["token"]
+    board = expect(200, call("GET", "/api/invoices?open=1", fin), "SLA board")["invoices"]
+    ok(len(board) == 1 and board[0]["ageDays"] == 16 and board[0]["slaBand"] == "RED", "day 16 is red")
+    ok(expect(200, call("GET", "/api/invoices?open=1&band=GREEN", fin), "band filter")["invoices"] == [], "band filter")
+    events = sql(f"SELECT string_agg(event || ':' || (detail->>'day'), ',' ORDER BY (detail->>'day')::int) FROM invoice_sla_events WHERE invoice_id = {inv2['invoiceId']} AND event IN ('ESCALATION','BREACH')").stdout.strip()
+    ok(events == "ESCALATION:5,ESCALATION:10,ESCALATION:12,ESCALATION:15,BREACH:16", f"escalations raised once each: {events}")
+    notes = expect(200, call("GET", "/api/notifications", fin), "finance notifications")["notifications"]
+    ok(any(n["eventType"] == "SLA_REMINDER" for n in notes), "finance manager reminded at day 10")
+    ok(sql("SELECT count(*) FROM notifications n JOIN users u ON u.user_id = n.recipient_id WHERE u.login = 'boss' AND n.event_type = 'SLA_URGENT'").stdout.strip() == "1", "management alerted at day 15")
+    dash = expect(200, call("GET", "/api/dashboard", fin), "dashboard")
+    ok(dash["openInvoicesByBand"] == {"RED": 1} and dash["pendingByDealer"][0]["dealerName"] == "Test Dealer B", "dashboard")
+
+    # ---- extra work after approval: a supplementary revision adds to the approved amounts --------
+    i2 = inv2["invoiceId"]
+    svc = expect(200, login("svc"), "service login after restart")["token"]
+    b_admin = expect(200, login("b_admin"), "dealer B login after restart")["token"]
+    expect(200, call("POST", f"/api/invoices/{i2}/start-verification", svc, {}), "start verification 2")
+    expect(200, call("POST", f"/api/invoices/{i2}/verify", svc, {}), "verify 2")
+    expect(200, call("POST", f"/api/invoices/{i2}/approve", fin, {}), "approve 2")
+    r = expect(201, call("POST", f"/api/invoices/{i2}/payments", fin, {"category": "SERVICE", "amount": 1000, "paidOn": today, "utr": "UTR0100"}), "pay service 2")
+    ok(r["invoice"]["status"] == "PARTIALLY_PAID", "tax still owed")
+    expect(409, call("POST", f"/api/invoices/{i2}/revisions", b_admin, {"reason": "More work"}), "supplementary revision only from APPROVED (state diagram)")
+    r = expect(201, call("POST", f"/api/invoices/{i2}/payments", fin, {"category": "SERVICE", "amount": -1000, "kind": "REVERSAL", "paidOn": today, "remarks": "Paid too early"}), "reverse")
+    ok(r["invoice"]["status"] == "PAYMENT_PROCESSING", "nothing paid: back to payment processing")
+    sql(f"SET session_replication_role = replica; UPDATE crash_invoices SET status = 'APPROVED' WHERE invoice_id = {i2}")  # test shortcut to reach APPROVED again
+    expect(201, call("POST", f"/api/invoices/{i2}/revisions", b_admin, {"reason": "Extra calibration"}), "supplementary revision")
+    expect(201, call("POST", f"/api/invoices/{i2}/service-charges", b_admin, {"chargeType": "LABOUR", "amount": 500, "gstRate": 0.18}), "extra service")
+    r = expect(200, call("POST", f"/api/invoices/{i2}/submit", b_admin, {}), "submit supplementary")["invoice"]
+    ok(r["status"] == "SUBMITTED" and r["revisions"][1]["kind"] == "SUPPLEMENTARY" and r["sla"]["ageDays"] == 16, "supplementary revision keeps the same SLA clock")
+    expect(200, call("POST", f"/api/invoices/{i2}/start-verification", svc, {}), "start verification 2b")
+    expect(200, call("POST", f"/api/invoices/{i2}/verify", svc, {}), "verify 2b")
+    r = expect(200, call("POST", f"/api/invoices/{i2}/approve", fin, {}), "approve supplementary")["invoice"]
+    cats = {c["category"]: c for c in r["categories"]}
+    ok(cats["SERVICE"]["approved"] == 1500 and cats["TAX"]["approved"] == 270 and [x["status"] for x in r["revisions"]] == ["SUPERSEDED", "APPROVED"], "approved amounts grew by the difference")
+    ok(sql(f"SELECT string_agg(amount::text, ',' ORDER BY approved_at, amount) FROM invoice_approved_amounts WHERE invoice_id = {i2} AND category = 'SERVICE'").stdout.strip() == "1000.00,500.00", "stored as two entries, nothing rewritten")
+
+    # ---- accounts carried over from Dhaksha_Inventory -------------------------------------------
+    import sqlite3, tempfile, base64
+    tmp = tempfile.mkdtemp()
+    k_old = keytool("register", "ravi")
+    con = sqlite3.connect(os.path.join(tmp, "inventory.db"))
+    con.execute("CREATE TABLE users(id INTEGER PRIMARY KEY, username TEXT, full_name TEXT, company TEXT, email TEXT, phone TEXT, role TEXT,"
+                " status TEXT, public_key BLOB, created_at TEXT, approved INTEGER)")
+    con.execute("INSERT INTO users VALUES (1,'ravi','Ravi','','ravi@example.com','', 'officer','active',?, '2026-01-01', 1)", (base64.b64decode(k_old["publicKey"]),))
+    con.execute("INSERT INTO users VALUES (2,'nomap','No Map','','','', 'customer','active',?, '2026-01-01', 1)", (os.urandom(32),))
+    con.commit(); con.close()
+    with open(os.path.join(tmp, "map.csv"), "w") as f:
+        f.write("username,party,code,roles\nravi,CHENNAI,,CHN_INVENTORY_MANAGER\n")
+    r = subprocess.run([A.server, "--db-host", A.pg_host, "--db-port", A.pg_port, "--db-name", A.db, "--db-user", "crm_e2e_api",
+                        "--import-inventory-users", os.path.join(tmp, "inventory.db"), "--user-map", os.path.join(tmp, "map.csv")], capture_output=True, text=True, timeout=60)
+    ok(r.returncode == 0 and "1 imported, 1 skipped" in r.stdout, f"inventory import: {r.stdout}")
+    ravi = expect(200, login("ravi"), "carried-over user signs in with the same password")["token"]
+    ok(expect(200, call("GET", "/api/me", ravi), "me")["user"]["roles"] == ["CHN_INVENTORY_MANAGER"], "carried-over user has the mapped role")
+
+    # ---- password reset through re-approval; blocking ---------------------------------------
+    global PASSWORD
+    old_password, PASSWORD = PASSWORD, "a-new-password-5678"
+    k = keytool("register", "a_tech")
+    expect(200, call("POST", "/api/auth/reset-request", body={"login": "a_tech", "publicKey": k["publicKey"], "proof": k["proof"]}), "reset request")
+    r = login("a_tech")
+    ok(r[0] == 403 and k["keyFingerprint"] in r[1]["error"], "new key waits for approval and shows its fingerprint")
+    PASSWORD = old_password
+    admin = expect(200, login("admin"), "admin login")["token"]
+    tech = [u for u in expect(200, call("GET", "/api/users", admin), "users")["users"] if u["login"] == "a_tech"][0]
+    pending = [key for key in tech["keys"] if key["approvedAt"] is None][0]
+    ok(pending["fingerprint"] == k["keyFingerprint"], "administrator sees the same fingerprint")
+    expect(200, call("POST", f"/api/users/{tech['userId']}/keys/{pending['keyId']}/approve", admin, {}), "approve new key")
+    expect(401, login("a_tech"), "old password no longer works")
+    expect(401, call("GET", "/api/me", a_tech), "old session ended")
+    PASSWORD = "a-new-password-5678"
+    expect(200, login("a_tech"), "new password works")
+    PASSWORD = old_password
+    expect(200, call("POST", f"/api/users/{tech['userId']}/status", admin, {"status": "BLOCKED"}), "block user")
+    PASSWORD = "a-new-password-5678"
+    expect(403, login("a_tech"), "blocked user cannot sign in")
+    PASSWORD = old_password
+
+    # ---- audit trail --------------------------------------------------------------------------
+    audit = expect(200, call("GET", f"/api/audit?invoiceId={invoice_id}", admin), "audit")["audit"]
+    ok(len(audit) > 20 and {"INVOICE_STATUS", "PAYMENT_PAYMENT", "PAYMENT_REVERSAL"} <= {a["action"] for a in audit}, "audit trail kept")
+    expect(403, call("GET", "/api/audit", fin), "audit is for the super admin")
+    ok(sql("DELETE FROM audit_logs", check=False).returncode != 0, "audit log cannot be deleted")
+    print(f"OK: {checks} checks passed")
+
+
+try:
+    main()
+finally:
+    stop_server()

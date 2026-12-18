@@ -1,0 +1,2976 @@
+# Contract of the Dhaksha CRM server. Keep in step with backend/server/Routes*.cpp and ApiServer.cpp.
+openapi: 3.0.3
+info:
+  title: Dhaksha dealer CRM API
+  version: 0.1.0
+  description: 'REST API of the Dhaksha CRM server (Qt/C++, PostgreSQL).
+
+
+    Sign-in is the public-key challenge and response carried over from Dhaksha_Inventory: the client derives an
+    Ed25519 key pair from user name and password (Argon2id), signs a one-time nonce, and receives a 12 hour session
+    token. Send the token as `Authorization: Bearer <token>`.
+
+
+    Every request runs in one database transaction that carries the caller''s party (CHENNAI, DEALER or CUSTOMER)
+    and dealer or customer id, so PostgreSQL row-level security hides other dealers'' crashes, invoices, payments
+    and stock. A record the caller may not see answers 404.
+
+
+    All replies are JSON with camelCase keys. Errors are `{"error": "message"}` with status 400 (invalid input),
+    401 (no session), 403 (role does not allow it), 404 (not found or not visible), 409 (not possible in the current
+    state, e.g. locked revision, not enough stock) or 429 (too many sign-in attempts).
+
+
+    Each operation names the permission it needs (see database/seed_roles.sql).'
+servers:
+- url: /
+components:
+  securitySchemes:
+    session:
+      type: http
+      scheme: bearer
+      description: Session token from POST /api/auth/login
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+      - error
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+paths:
+  /api/health:
+    get:
+      tags:
+      - System
+      summary: Liveness check
+      description: 'Liveness check
+
+
+        Needs: public.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+  /api/register:
+    post:
+      tags:
+      - Sign-in
+      summary: Create an account with a public key and proof of possession
+      description: 'Create an account with a public key and proof of possession. Locked until approved. With setupCode:
+        creates the first super admin.
+
+
+        Needs: public.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                login:
+                  type: string
+                  description: string
+                fullName:
+                  type: string
+                  description: string
+                email:
+                  type: string
+                  description: string?
+                mobile:
+                  type: string
+                  description: string?
+                department:
+                  type: string
+                  description: string?
+                party:
+                  type: string
+                  description: CHENNAI | DEALER | CUSTOMER
+                dealerCode:
+                  type: string
+                  description: string (party DEALER)
+                customerCode:
+                  type: string
+                  description: string (party CUSTOMER)
+                publicKey:
+                  type: string
+                  description: base64, 32 bytes
+                proof:
+                  type: string
+                  description: base64 signature of the register text
+                setupCode:
+                  type: string
+                  description: string? (first super admin only)
+  /api/auth/challenge:
+    post:
+      tags:
+      - Sign-in
+      summary: 'Step 1 of sign-in: get a one-time nonce (valid 90 seconds)'
+      description: 'Step 1 of sign-in: get a one-time nonce (valid 90 seconds)
+
+
+        Needs: public.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                login:
+                  type: string
+                  description: string
+  /api/auth/login:
+    post:
+      tags:
+      - Sign-in
+      summary: 'Step 2 of sign-in: return the nonce signed with the private key; opens a 12 hour session'
+      description: 'Step 2 of sign-in: return the nonce signed with the private key; opens a 12 hour session
+
+
+        Needs: public.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                challengeId:
+                  type: string
+                  description: string
+                signature:
+                  type: string
+                  description: base64
+  /api/auth/logout:
+    post:
+      tags:
+      - Sign-in
+      summary: End the session
+      description: 'End the session
+
+
+        Needs: session.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/auth/reset-request:
+    post:
+      tags:
+      - Sign-in
+      summary: 'Forgotten password: register the key of a new password'
+      description: 'Forgotten password: register the key of a new password. Works only after an administrator approves
+        the key.
+
+
+        Needs: public.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                login:
+                  type: string
+                  description: string
+                publicKey:
+                  type: string
+                  description: base64
+                proof:
+                  type: string
+                  description: base64
+  /api/me:
+    get:
+      tags:
+      - Sign-in
+      summary: The signed-in user, roles and permissions
+      description: 'The signed-in user, roles and permissions
+
+
+        Needs: session.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/roles:
+    get:
+      tags:
+      - Users
+      summary: Roles with their permissions
+      description: 'Roles with their permissions
+
+
+        Needs: user.manage_all or user.manage_own.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/users:
+    get:
+      tags:
+      - Users
+      summary: 'Users with roles and key fingerprints (dealer admin: own dealer only)'
+      description: 'Users with roles and key fingerprints (dealer admin: own dealer only)
+
+
+        Needs: user.manage_all or user.manage_own.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/users/{id}/approve:
+    post:
+      tags:
+      - Users
+      summary: Approve a new account and give it roles
+      description: 'Approve a new account and give it roles
+
+
+        Needs: user.manage_all or user.manage_own.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                roles:
+                  type: array
+                  description: array of role codes
+                  items: {}
+  /api/users/{id}/keys/{keyId}/approve:
+    post:
+      tags:
+      - Users
+      summary: Approve the key of a new password; older password keys and sessions end
+      description: 'Approve the key of a new password; older password keys and sessions end
+
+
+        Needs: user.manage_all or user.manage_own.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: keyId
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/users/{id}/status:
+    post:
+      tags:
+      - Users
+      summary: Block or unblock a user
+      description: 'Block or unblock a user
+
+
+        Needs: user.manage_all or user.manage_own.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  description: ACTIVE | BLOCKED
+  /api/users/{id}/roles:
+    put:
+      tags:
+      - Users
+      summary: Replace a user's roles (must fit the user's party)
+      description: 'Replace a user''s roles (must fit the user''s party)
+
+
+        Needs: user.manage_all or user.manage_own.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                roles:
+                  type: array
+                  description: array of role codes
+                  items: {}
+  /api/notifications:
+    get:
+      tags:
+      - Notifications
+      summary: The caller's in-app notifications
+      description: 'The caller''s in-app notifications
+
+
+        Needs: session.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/notifications/{id}/read:
+    post:
+      tags:
+      - Notifications
+      summary: Mark a notification as read
+      description: 'Mark a notification as read
+
+
+        Needs: session.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/audit:
+    get:
+      tags:
+      - Audit
+      summary: Audit log search
+      description: 'Audit log search. Query: entityType, crashId, invoiceId
+
+
+        Needs: user.manage_all.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/meta:
+    get:
+      tags:
+      - Masters
+      summary: Allowed values (statuses, categories, ticket types) and the SLA policy
+      description: 'Allowed values (statuses, categories, ticket types) and the SLA policy
+
+
+        Needs: session.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/dashboard:
+    get:
+      tags:
+      - Reports
+      summary: Crashes by status, open invoices by SLA band, amounts pending by dealer (scoped to the caller)
+      description: 'Crashes by status, open invoices by SLA band, amounts pending by dealer (scoped to the caller)
+
+
+        Needs: report.view.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/dealers:
+    get:
+      tags:
+      - Masters
+      summary: Dealers with their SAP vendor codes (a dealer sees itself)
+      description: 'Dealers with their SAP vendor codes (a dealer sees itself)
+
+
+        Needs: Chennai or dealer.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    post:
+      tags:
+      - Masters
+      summary: Create a dealer (code DLR-0001 generated when not given)
+      description: 'Create a dealer (code DLR-0001 generated when not given)
+
+
+        Needs: master.manage.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                legalName:
+                  type: string
+                  description: string
+                dealerCode:
+                  type: string
+                  description: string?
+                contactPerson:
+                  type: string
+                  description: string?
+                mobile:
+                  type: string
+                  description: string?
+                email:
+                  type: string
+                  description: string?
+                gstin:
+                  type: string
+                  description: string?
+                address:
+                  type: string
+                  description: string?
+                latitude:
+                  type: number
+                  description: number?
+                longitude:
+                  type: number
+                  description: number?
+                initialInvestment:
+                  type: number
+                  description: number?
+                isAuthorized:
+                  type: boolean
+                  description: boolean?
+                status:
+                  type: string
+                  description: ACTIVE | SUSPENDED | CLOSED
+  /api/dealers/{id}:
+    put:
+      tags:
+      - Masters
+      summary: Update a dealer
+      description: 'Update a dealer
+
+
+        Needs: master.manage.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              description: any dealer field
+  /api/dealers/{id}/sap-codes:
+    post:
+      tags:
+      - Masters
+      summary: Add, relabel or deactivate one of a dealer's SAP vendor codes
+      description: 'Add, relabel or deactivate one of a dealer''s SAP vendor codes
+
+
+        Needs: master.manage.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sapVendorCode:
+                  type: string
+                  description: string
+                label:
+                  type: string
+                  description: string?
+                isActive:
+                  type: boolean
+                  description: boolean?
+  /api/customers:
+    get:
+      tags:
+      - Masters
+      summary: Customers (a customer sees itself)
+      description: 'Customers (a customer sees itself). Query: search
+
+
+        Needs: Chennai or customer.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    post:
+      tags:
+      - Masters
+      summary: Create a customer (code CUST-0001 generated when not given)
+      description: 'Create a customer (code CUST-0001 generated when not given)
+
+
+        Needs: master.manage.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: string
+                customerType:
+                  type: string
+                  description: IFFCO | CIL | CIL_DIDI | RPTO | DEALER_SALE | ITBP | FARMER | OTHER
+              description: contact and address fields, homeDealerId
+  /api/customers/{id}:
+    put:
+      tags:
+      - Masters
+      summary: Update a customer
+      description: 'Update a customer
+
+
+        Needs: master.manage.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              description: any customer field
+  /api/drones:
+    get:
+      tags:
+      - Masters
+      summary: Drones with computed warranty status
+      description: 'Drones with computed warranty status. Chennai: search; customer: own drones; dealer: exact UIN
+        or serial in search
+
+
+        Needs: session.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    post:
+      tags:
+      - Masters
+      summary: Create a drone
+      description: 'Create a drone. Warranty expiry defaults to sale invoice date + 366 days per warranty year
+
+
+        Needs: master.manage.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                serialNo:
+                  type: string
+                  description: string
+                uin:
+                  type: string
+                  description: string?
+                modelCode:
+                  type: string
+                  description: string
+                customerId:
+                  type: integer
+                  description: integer?
+                soldViaDealerId:
+                  type: integer
+                  description: integer?
+                saleInvoiceDate:
+                  type: string
+                  description: date?
+                  format: date
+                warrantyYears:
+                  type: number
+                  description: number?
+                warrantyExpiry:
+                  type: string
+                  description: date?
+                  format: date
+                amcExpiry:
+                  type: string
+                  description: date?
+                  format: date
+  /api/drones/{id}:
+    put:
+      tags:
+      - Masters
+      summary: Update a drone
+      description: 'Update a drone
+
+
+        Needs: master.manage.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              description: any drone field
+  /api/models:
+    get:
+      tags:
+      - Masters
+      summary: Drone models
+      description: 'Drone models
+
+
+        Needs: session.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    post:
+      tags:
+      - Masters
+      summary: Create a drone model
+      description: 'Create a drone model
+
+
+        Needs: master.manage.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                modelCode:
+                  type: string
+                  description: string
+                modelName:
+                  type: string
+                  description: string
+                segment:
+                  type: string
+                  description: Agri | Enterprise | Defence | Battery
+                productCategory:
+                  type: string
+                  description: string?
+  /api/components:
+    get:
+      tags:
+      - Masters
+      summary: Components without prices
+      description: 'Components without prices. Query: search, modelCode
+
+
+        Needs: session.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    post:
+      tags:
+      - Masters
+      summary: Create a component
+      description: 'Create a component
+
+
+        Needs: master.manage.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                materialCode:
+                  type: string
+                  description: string
+                description:
+                  type: string
+                  description: string
+                hsnCode:
+                  type: string
+                  description: string?
+                uom:
+                  type: string
+                  description: string?
+                isSerialised:
+                  type: boolean
+                  description: boolean?
+                minStockQty:
+                  type: number
+                  description: number?
+                reorderLevel:
+                  type: number
+                  description: number?
+  /api/components/{id}:
+    put:
+      tags:
+      - Masters
+      summary: Update a component
+      description: 'Update a component
+
+
+        Needs: master.manage.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              description: any component field
+  /api/service-activities:
+    get:
+      tags:
+      - Masters
+      summary: Standard service activities and hours
+      description: 'Standard service activities and hours
+
+
+        Needs: session.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/price-lists:
+    get:
+      tags:
+      - Prices
+      summary: Price lists with status
+      description: 'Price lists with status
+
+
+        Needs: price.view_dealer or price.manage.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/price-lists/{id}/approve:
+    post:
+      tags:
+      - Prices
+      summary: Approve a draft price list so it takes effect
+      description: 'Approve a draft price list so it takes effect
+
+
+        Needs: price.manage.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                remarks:
+                  type: string
+                  description: string?
+  /api/prices:
+    get:
+      tags:
+      - Prices
+      summary: Prices of the list in force (or priceListId)
+      description: 'Prices of the list in force (or priceListId). Customers get the customer price incl. GST only;
+        technicians customer prices only; dealer price and margin need price.view_dealer; Dhaksha''s cost is Chennai
+        only. Query: search, priceListId
+
+
+        Needs: price.view_dealer or price.view_customer.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/warehouses:
+    get:
+      tags:
+      - Masters
+      summary: Warehouses (a dealer sees its own)
+      description: 'Warehouses (a dealer sees its own)
+
+
+        Needs: Chennai or dealer.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    post:
+      tags:
+      - Masters
+      summary: Create a warehouse
+      description: 'Create a warehouse
+
+
+        Needs: master.manage.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                warehouseCode:
+                  type: string
+                  description: string
+                owner:
+                  type: string
+                  description: CHENNAI | DEALER
+                dealerId:
+                  type: integer
+                  description: integer (owner DEALER)
+                name:
+                  type: string
+                  description: string
+                sapPlant:
+                  type: string
+                  description: string?
+                sapStorageLoc:
+                  type: string
+                  description: string?
+  /api/warehouses/{id}:
+    put:
+      tags:
+      - Masters
+      summary: Update a warehouse
+      description: 'Update a warehouse
+
+
+        Needs: master.manage.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              description: any warehouse field
+  /api/engineers:
+    get:
+      tags:
+      - Masters
+      summary: Engineers (a dealer sees its own)
+      description: 'Engineers (a dealer sees its own)
+
+
+        Needs: Chennai or dealer.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    post:
+      tags:
+      - Masters
+      summary: Create an engineer
+      description: 'Create an engineer
+
+
+        Needs: master.manage.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                engineerCode:
+                  type: string
+                  description: string
+                name:
+                  type: string
+                  description: string
+                engineerType:
+                  type: string
+                  description: DSC | ASC
+                dealerId:
+                  type: integer
+                  description: integer?
+                userId:
+                  type: integer
+                  description: integer?
+                licenceCategory:
+                  type: string
+                  description: Small | Medium
+                rpcNo:
+                  type: string
+                  description: string?
+                oemTrained:
+                  type: boolean
+                  description: boolean?
+                dateOfJoining:
+                  type: string
+                  description: date?
+                  format: date
+  /api/crashes:
+    post:
+      tags:
+      - Crash
+      summary: Report a crash
+      description: 'Report a crash. clientRef makes an offline retry harmless. The reply lists possible duplicates
+        (same drone, within 24 hours) for Chennai.
+
+
+        Needs: crash.report.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                droneId:
+                  type: integer
+                  description: integer (or serialNo / uin)
+                serialNo:
+                  type: string
+                  description: string?
+                uin:
+                  type: string
+                  description: string?
+                crashAt:
+                  type: string
+                  description: timestamp
+                  format: date-time
+                description:
+                  type: string
+                  description: string?
+                latitude:
+                  type: number
+                  description: number?
+                longitude:
+                  type: number
+                  description: number?
+                address:
+                  type: string
+                  description: string?
+                locality:
+                  type: string
+                  description: string?
+                district:
+                  type: string
+                  description: string?
+                state:
+                  type: string
+                  description: string?
+                postalCode:
+                  type: string
+                  description: string?
+                pilotName:
+                  type: string
+                  description: string?
+                pilotMobile:
+                  type: string
+                  description: string?
+                ticketType:
+                  type: string
+                  description: string?
+                priority:
+                  type: string
+                  description: High | Medium | Low
+                clientRef:
+                  type: string
+                  description: uuid?
+                  format: uuid
+                legacyTicketNo:
+                  type: string
+                  description: string? (Chennai)
+                source:
+                  type: string
+                  description: WHATSAPP_IMPORT (Chennai, optional)
+    get:
+      tags:
+      - Crash
+      summary: Crashes visible to the caller
+      description: 'Crashes visible to the caller. Query: status, dealerId, search
+
+
+        Needs: crash.view_all or crash.view_own.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/crashes/{id}:
+    get:
+      tags:
+      - Crash
+      summary: One crash with status trail, assignments, inspections and invoice summary
+      description: 'One crash with status trail, assignments, inspections and invoice summary
+
+
+        Needs: crash.view_all or crash.view_own.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    put:
+      tags:
+      - Crash
+      summary: Correct the classification of a crash
+      description: 'Correct the classification of a crash
+
+
+        Needs: crash.assign, crash.approve_repair or crash.qc.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ticketType:
+                  type: string
+                  description: string?
+                priority:
+                  type: string
+                  description: string?
+                warrantyBasis:
+                  type: string
+                  description: IN_WARRANTY | OUT_OF_WARRANTY | AMC | INSURANCE
+                repairCategory:
+                  type: string
+                  description: L1 | L2 | L3 | Insurance
+                causeCategory:
+                  type: string
+                  description: string?
+                qcCategory:
+                  type: string
+                  description: string?
+                qcRemarks:
+                  type: string
+                  description: string?
+                resolution:
+                  type: string
+                  description: string?
+                rowVersion:
+                  type: integer
+                  description: integer? (optimistic lock)
+  /api/crashes/{id}/duplicate:
+    post:
+      tags:
+      - Crash
+      summary: Mark a reported crash as a duplicate of another
+      description: 'Mark a reported crash as a duplicate of another
+
+
+        Needs: crash.assign.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                duplicateOfCrashId:
+                  type: integer
+                  description: integer
+                remarks:
+                  type: string
+                  description: string?
+  /api/crashes/{id}/assign:
+    post:
+      tags:
+      - Crash
+      summary: Assign or re-assign an authorised dealer
+      description: 'Assign or re-assign an authorised dealer
+
+
+        Needs: crash.assign.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dealerId:
+                  type: integer
+                  description: integer
+                engineerId:
+                  type: integer
+                  description: integer?
+                appointmentAt:
+                  type: string
+                  description: timestamp?
+                  format: date-time
+                reason:
+                  type: string
+                  description: string?
+  /api/crashes/{id}/inspection:
+    post:
+      tags:
+      - Crash
+      summary: 'Save the field inspection; submit: true sends the assessment to Chennai'
+      description: 'Save the field inspection; submit: true sends the assessment to Chennai
+
+
+        Needs: crash.inspect.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                findings:
+                  type: string
+                  description: string?
+                remarks:
+                  type: string
+                  description: string?
+                droneCondition:
+                  type: string
+                  description: string?
+                arrivedAt:
+                  type: string
+                  description: timestamp?
+                  format: date-time
+                latitude:
+                  type: number
+                  description: number?
+                longitude:
+                  type: number
+                  description: number?
+                engineerId:
+                  type: integer
+                  description: integer?
+                items:
+                  type: array
+                  description: 'array of {componentId, action: REPLACE | REPAIR | NO_ACTION, qty, note}'
+                  items: {}
+                warrantyBasis:
+                  type: string
+                  description: string?
+                repairCategory:
+                  type: string
+                  description: string?
+                causeCategory:
+                  type: string
+                  description: string?
+                submit:
+                  type: boolean
+                  description: boolean?
+                clientRef:
+                  type: string
+                  description: uuid?
+                  format: uuid
+  /api/crashes/{id}/repair-decision:
+    post:
+      tags:
+      - Crash
+      summary: Approve or reject the repair after the assessment
+      description: 'Approve or reject the repair after the assessment
+
+
+        Needs: crash.approve_repair.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approve:
+                  type: boolean
+                  description: boolean
+                remarks:
+                  type: string
+                  description: string (required to reject)
+  /api/crashes/{id}/status:
+    post:
+      tags:
+      - Crash
+      summary: Move the crash along the state diagram (acknowledge, parts, repair, handover, QC, block)
+      description: 'Move the crash along the state diagram (acknowledge, parts, repair, handover, QC, block)
+
+
+        Needs: depends on the step: crash.assign, crash.update_repair or crash.qc.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                to:
+                  type: string
+                  description: crash status
+                remarks:
+                  type: string
+                  description: string?
+                resolution:
+                  type: string
+                  description: string?
+                qcCategory:
+                  type: string
+                  description: string? (QC)
+                qcRemarks:
+                  type: string
+                  description: string? (QC)
+                rowVersion:
+                  type: integer
+                  description: integer?
+  /api/crashes/{id}/parts:
+    get:
+      tags:
+      - Crash parts
+      summary: Parts recorded on the crash (lines of its invoice)
+      description: 'Parts recorded on the crash (lines of its invoice). Dealer price shown only with price.view_dealer
+
+
+        Needs: inventory.consume or an invoice permission.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags:
+      - Crash parts
+      summary: 'Record a part: reserve it or mark it used'
+      description: 'Record a part: reserve it or mark it used. Creates the crash''s draft invoice on first use;
+        priced from the approved price list
+
+
+        Needs: inventory.consume.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                componentId:
+                  type: integer
+                  description: integer
+                qty:
+                  type: number
+                  description: number
+                warehouseId:
+                  type: integer
+                  description: integer
+                ownership:
+                  type: string
+                  description: DEALER_OWNED | CONSIGNMENT
+                action:
+                  type: string
+                  description: RESERVE (default) | CONSUME
+                clientRef:
+                  type: string
+                  description: uuid?
+                  format: uuid
+  /api/crashes/{id}/parts/{lineId}/consume:
+    post:
+      tags:
+      - Crash parts
+      summary: Mark a reserved part as used
+      description: 'Mark a reserved part as used
+
+
+        Needs: inventory.consume.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: lineId
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/crashes/{id}/parts/{lineId}:
+    delete:
+      tags:
+      - Crash parts
+      summary: Remove a part line from the draft
+      description: 'Remove a part line from the draft. Releases a reservation; returnStock=1 returns a used part
+        to stock
+
+
+        Needs: inventory.consume.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: lineId
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/inventory/balances:
+    get:
+      tags:
+      - Inventory
+      summary: Stock per warehouse, component and ownership
+      description: 'Stock per warehouse, component and ownership. Query: warehouseId, componentId, low=1
+
+
+        Needs: inventory.view_all or inventory.view_own.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/inventory/transactions:
+    get:
+      tags:
+      - Inventory
+      summary: Stock ledger
+      description: 'Stock ledger. Query: warehouseId, componentId, crashId
+
+
+        Needs: inventory.view_all or inventory.view_own.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    post:
+      tags:
+      - Inventory
+      summary: Manual stock movement
+      description: 'Manual stock movement. Never edited: corrected by another entry
+
+
+        Needs: inventory.adjust.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type:
+                  type: string
+                  description: OPENING | INWARD | OUTWARD | RETURN | DAMAGE | ADJUSTMENT
+                warehouseId:
+                  type: integer
+                  description: integer
+                componentId:
+                  type: integer
+                  description: integer
+                ownership:
+                  type: string
+                  description: DEALER_OWNED | CONSIGNMENT (Chennai warehouses default to CONSIGNMENT)
+                qty:
+                  type: number
+                  description: number
+                remarks:
+                  type: string
+                  description: string (required for ADJUSTMENT)
+                clientRef:
+                  type: string
+                  description: uuid?
+                  format: uuid
+  /api/parts-requests:
+    get:
+      tags:
+      - Inventory
+      summary: Parts requests
+      description: 'Parts requests. Query: status
+
+
+        Needs: inventory.request, inventory.dispatch or inventory.view_all.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    post:
+      tags:
+      - Inventory
+      summary: A dealer asks Chennai for parts
+      description: 'A dealer asks Chennai for parts
+
+
+        Needs: inventory.request.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                crashId:
+                  type: integer
+                  description: integer?
+                lines:
+                  type: array
+                  description: array of {componentId, qty}
+                  items: {}
+                submit:
+                  type: boolean
+                  description: boolean?
+  /api/parts-requests/{id}:
+    get:
+      tags:
+      - Inventory
+      summary: One parts request with its transfers
+      description: 'One parts request with its transfers
+
+
+        Needs: inventory.request, inventory.dispatch or inventory.view_all.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/parts-requests/{id}/submit:
+    post:
+      tags:
+      - Inventory
+      summary: Submit a draft request
+      description: 'Submit a draft request
+
+
+        Needs: inventory.request.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/parts-requests/{id}/cancel:
+    post:
+      tags:
+      - Inventory
+      summary: Cancel a request that has not been dispatched
+      description: 'Cancel a request that has not been dispatched
+
+
+        Needs: inventory.request.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                remarks:
+                  type: string
+                  description: string?
+  /api/parts-requests/{id}/decision:
+    post:
+      tags:
+      - Inventory
+      summary: Approve or reject a submitted request
+      description: 'Approve or reject a submitted request
+
+
+        Needs: inventory.dispatch.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approve:
+                  type: boolean
+                  description: boolean
+                remarks:
+                  type: string
+                  description: string (required to reject)
+  /api/transfers:
+    get:
+      tags:
+      - Inventory
+      summary: Stock transfers
+      description: 'Stock transfers. Query: status
+
+
+        Needs: an inventory permission.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    post:
+      tags:
+      - Inventory
+      summary: Dispatch stock from a Chennai warehouse; shows as in transit at the destination
+      description: 'Dispatch stock from a Chennai warehouse; shows as in transit at the destination
+
+
+        Needs: inventory.dispatch.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fromWarehouseId:
+                  type: integer
+                  description: integer
+                toWarehouseId:
+                  type: integer
+                  description: integer
+                partsRequestId:
+                  type: integer
+                  description: integer?
+                fromOwnership:
+                  type: string
+                  description: default CONSIGNMENT
+                toOwnership:
+                  type: string
+                  description: DEALER_OWNED (billed to the dealer) | CONSIGNMENT
+                lines:
+                  type: array
+                  description: array of {componentId, qty}
+                  items: {}
+                sapDocumentNo:
+                  type: string
+                  description: string?
+                courier:
+                  type: string
+                  description: string?
+                trackingNo:
+                  type: string
+                  description: string?
+  /api/transfers/{id}/receive:
+    post:
+      tags:
+      - Inventory
+      summary: Confirm what arrived at the destination warehouse
+      description: 'Confirm what arrived at the destination warehouse
+
+
+        Needs: inventory.request or inventory.dispatch.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                lines:
+                  type: array
+                  description: 'array of {componentId, qtyReceived}? (default: all received)'
+                  items: {}
+  /api/invoices:
+    get:
+      tags:
+      - Invoice
+      summary: Invoices with settlement and SLA day count and band
+      description: 'Invoices with settlement and SLA day count and band. Query: status, dealerId, open=1, band
+
+
+        Needs: an invoice or payment permission, or report.view.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    post:
+      tags:
+      - Invoice
+      summary: Start the crash's parent invoice (one per crash) when no part has been recorded yet
+      description: 'Start the crash''s parent invoice (one per crash) when no part has been recorded yet
+
+
+        Needs: invoice.prepare.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                crashId:
+                  type: integer
+                  description: integer
+                sapVendorCode:
+                  type: string
+                  description: string?
+                dealerInvoiceRef:
+                  type: string
+                  description: string?
+  /api/invoices/{id}:
+    get:
+      tags:
+      - Invoice
+      summary: Invoice with every revision, lines, claimed / approved / paid per category, payments, approvals and
+        SLA events
+      description: 'Invoice with every revision, lines, claimed / approved / paid per category, payments, approvals
+        and SLA events
+
+
+        Needs: an invoice or payment permission, or report.view.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    put:
+      tags:
+      - Invoice
+      summary: Choose the SAP vendor code (before first submission) and the dealer's own invoice number
+      description: 'Choose the SAP vendor code (before first submission) and the dealer''s own invoice number
+
+
+        Needs: invoice.prepare.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sapVendorCode:
+                  type: string
+                  description: string?
+                dealerInvoiceRef:
+                  type: string
+                  description: string?
+  /api/invoices/{id}/service-charges:
+    post:
+      tags:
+      - Invoice
+      summary: Add a service charge line to the draft revision
+      description: 'Add a service charge line to the draft revision
+
+
+        Needs: invoice.prepare.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                chargeType:
+                  type: string
+                  description: INSPECTION | REPAIR | LABOUR | TECHNICIAN | OTHER
+                amount:
+                  type: number
+                  description: number
+                gstRate:
+                  type: number
+                  description: number, e.g. 0.18
+                activityId:
+                  type: integer
+                  description: integer?
+                hours:
+                  type: number
+                  description: number?
+                note:
+                  type: string
+                  description: string?
+  /api/invoices/{id}/service-charges/{lineId}:
+    delete:
+      tags:
+      - Invoice
+      summary: Remove a service charge line from the draft revision
+      description: 'Remove a service charge line from the draft revision
+
+
+        Needs: invoice.prepare.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: lineId
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/invoices/{id}/allowances:
+    post:
+      tags:
+      - Invoice
+      summary: Add a travel, food, accommodation or other expense line to the draft revision
+      description: 'Add a travel, food, accommodation or other expense line to the draft revision
+
+
+        Needs: invoice.prepare.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                category:
+                  type: string
+                  description: TRAVEL | FOOD | ACCOMMODATION | OTHER_EXPENSE
+                amount:
+                  type: number
+                  description: number
+                expenseDate:
+                  type: string
+                  description: date?
+                  format: date
+                km:
+                  type: number
+                  description: number?
+                note:
+                  type: string
+                  description: string?
+  /api/invoices/{id}/allowances/{lineId}:
+    delete:
+      tags:
+      - Invoice
+      summary: Remove an allowance line from the draft revision
+      description: 'Remove an allowance line from the draft revision
+
+
+        Needs: invoice.prepare.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: lineId
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/invoices/{id}/submit:
+    post:
+      tags:
+      - Invoice
+      summary: 'Submit the draft revision: locks its lines; the first submission starts the 15-day clock'
+      description: 'Submit the draft revision: locks its lines; the first submission starts the 15-day clock
+
+
+        Needs: invoice.prepare.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                remarks:
+                  type: string
+                  description: string?
+  /api/invoices/{id}/revisions:
+    post:
+      tags:
+      - Invoice
+      summary: 'Start a new revision (copy of the current lines): REVISED after a clarification request, SUPPLEMENTARY
+        after approval'
+      description: 'Start a new revision (copy of the current lines): REVISED after a clarification request, SUPPLEMENTARY
+        after approval
+
+
+        Needs: invoice.prepare.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  description: string
+  /api/invoices/{id}/start-verification:
+    post:
+      tags:
+      - Invoice
+      summary: Chennai takes up a submitted invoice
+      description: 'Chennai takes up a submitted invoice
+
+
+        Needs: invoice.verify or invoice.approve.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/invoices/{id}/verify:
+    post:
+      tags:
+      - Invoice
+      summary: Technical verification by the service manager (needed before financial approval)
+      description: 'Technical verification by the service manager (needed before financial approval)
+
+
+        Needs: invoice.verify.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                remarks:
+                  type: string
+                  description: string?
+  /api/invoices/{id}/clarify:
+    post:
+      tags:
+      - Invoice
+      summary: Ask the dealer for a clarification (the clock keeps running)
+      description: 'Ask the dealer for a clarification (the clock keeps running)
+
+
+        Needs: invoice.verify or invoice.approve.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                remarks:
+                  type: string
+                  description: string
+  /api/invoices/{id}/answer:
+    post:
+      tags:
+      - Invoice
+      summary: The dealer answers a clarification without changing the invoice
+      description: 'The dealer answers a clarification without changing the invoice
+
+
+        Needs: invoice.prepare.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                remarks:
+                  type: string
+                  description: string
+  /api/invoices/{id}/approve:
+    post:
+      tags:
+      - Invoice
+      summary: Financial approval per category and line by line
+      description: 'Financial approval per category and line by line
+
+
+        Needs: invoice.approve.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rejectServiceChargeIds:
+                  type: array
+                  description: array of line ids?
+                  items: {}
+                rejectAllowanceIds:
+                  type: array
+                  description: array of line ids?
+                  items: {}
+                amounts:
+                  type: object
+                  description: object category -> amount, to approve less than claimed
+                remarks:
+                  type: string
+                  description: string (required when approving less)
+  /api/invoices/{id}/reject:
+    post:
+      tags:
+      - Invoice
+      summary: Reject the invoice
+      description: 'Reject the invoice
+
+
+        Needs: invoice.approve.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                remarks:
+                  type: string
+                  description: string
+  /api/invoices/{id}/block:
+    post:
+      tags:
+      - Invoice
+      summary: Block an invoice under verification, or unblock it
+      description: 'Block an invoice under verification, or unblock it
+
+
+        Needs: invoice.verify or invoice.approve.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                remarks:
+                  type: string
+                  description: string
+                unblock:
+                  type: boolean
+                  description: boolean?
+  /api/invoices/{id}/payment-processing:
+    post:
+      tags:
+      - Payments
+      summary: Mark that payment has been initiated (FARMS / PO in progress)
+      description: 'Mark that payment has been initiated (FARMS / PO in progress)
+
+
+        Needs: payment.record.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                remarks:
+                  type: string
+                  description: string?
+  /api/invoices/{id}/payments:
+    post:
+      tags:
+      - Payments
+      summary: Record a payment, reversal or adjustment against one category
+      description: 'Record a payment, reversal or adjustment against one category
+
+
+        Needs: payment.record.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                category:
+                  type: string
+                  description: ledger category
+                kind:
+                  type: string
+                  description: PAYMENT (default) | REVERSAL | ADJUSTMENT
+                amount:
+                  type: number
+                  description: number (negative for a reversal)
+                paidOn:
+                  type: string
+                  description: date
+                  format: date
+                utr:
+                  type: string
+                  description: string (required for PAYMENT)
+                bankRef:
+                  type: string
+                  description: string?
+                farmsRef:
+                  type: string
+                  description: string?
+                poNo:
+                  type: string
+                  description: string?
+                remarks:
+                  type: string
+                  description: string (required for REVERSAL / ADJUSTMENT)
+  /api/payments:
+    get:
+      tags:
+      - Payments
+      summary: Payments visible to the caller
+      description: 'Payments visible to the caller. Query: invoiceId, dealerId
+
+
+        Needs: payment.record, payment.view_own or report.view.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []

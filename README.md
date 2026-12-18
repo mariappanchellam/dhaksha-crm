@@ -3,8 +3,9 @@
 Dealer management, drone crash management, inventory, service invoicing and payment
 tracking (15-day SLA) for Dhaksha Unmanned Systems.
 
-**Status: Phase 1 (analysis and design), waiting for approval.** No application code
-is written yet. Later phases start only after the Phase 1 design is approved.
+**Status: Phase 1 (analysis and design) approved on 18 Dec 2026. Phase 2 (backend and
+database) is in progress:** the API server is in `backend/`. Web, Android and AWS deployment
+are later phases. Parked: the meaning of "CIL DIDI" and the AWS server.
 
 Private repository: contains internal business design. Do not make it public.
 Raw workbooks, text exports, staging CSVs and reports are kept out of git (see `.gitignore`).
@@ -17,9 +18,10 @@ Raw workbooks, text exports, staging CSVs and reports are kept out of git (see `
 | `database/schema.sql` | Proposed PostgreSQL 16 schema (schema `crm`), with row-level security, append-only ledgers and invoice revisions | 1 |
 | `database/seed_roles.sql` | Proposed roles and permissions | 1 |
 | `database/load_staging.sql` | Loads the import script's staging CSVs into the schema | 1 |
+| `database/api_role.sql` | Rights of the database role the API connects as (needed for row-level security) | 2 |
 | `scripts/dhaksha_import.py` | Reads the three workbooks (.xlsx or text export), validates, writes staging CSVs and a findings report | 1 |
 | `scripts/xlsx_inventory.py` | Lists formulas, dropdowns, hidden sheets, merged cells and flowchart shapes in the original .xlsx files | 1 |
-| `backend/` | API service (stack to be confirmed) | 2+ |
+| `backend/` | API server: Qt 6 / C++ (reused from Dhaksha_Inventory) on PostgreSQL, with an OpenAPI contract. See `backend/README.md` | 2 |
 | `web/` | Chennai dashboard and customer web view | 3+ |
 | `android/` | Dealer and technician app (offline-first) | 4+ |
 | `infra/` | AWS deployment (instance to be confirmed) | 7 |
