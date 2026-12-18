@@ -5,7 +5,7 @@ tracking (15-day SLA) for Dhaksha Unmanned Systems.
 
 **Status: Phase 1 (analysis and design) approved on 18 Dec 2026. Phase 2 (backend and
 database) is in progress:** the API server is in `backend/`, and the application for Android,
-Windows and Linux is in `app/` (first version). Web and AWS deployment are later phases. Parked: the meaning of "CIL DIDI" and the AWS server.
+Windows and Linux is in `app/` (first version). The server installs as a Linux service (`infra/README.md`). Web is a later phase. Parked: the meaning of "CIL DIDI" and the AWS server.
 
 Private repository: contains internal business design. Do not make it public.
 Raw workbooks, text exports, staging CSVs and reports are kept out of git (see `.gitignore`).
@@ -25,7 +25,7 @@ Raw workbooks, text exports, staging CSVs and reports are kept out of git (see `
 | `web/` | Chennai dashboard and customer web view | 3+ |
 | `app/` | The application for Android phones, Windows and Linux: one Qt Quick program for all roles, with offline use for crash reports and inspections. See `app/README.md` | 4 |
 | `scripts/build_android.sh`, `scripts/build_windows.sh`, `scripts/build_linux.sh` and helpers | Build the APK, the Windows installer and the Linux packages | 4 |
-| `infra/` | AWS deployment (instance to be confirmed) | 7 |
+| `infra/` | Hosting: installer of the server as a Linux service (`scripts/package_server.sh`) and the install steps in `infra/README.md`. Runs beside Dhaksha Live and Dhaksha Inventory on the AWS machine | 7 |
 
 The design document with the analysis, open questions, roles and screen specs is kept
 in the project's Claude Doc "Dhaksha CRM – Excel analysis and system design (stage 1)".

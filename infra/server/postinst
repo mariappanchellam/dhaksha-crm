@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+if ! id dhakshacrm >/dev/null 2>&1; then
+    adduser --system --group --no-create-home --home /nonexistent --shell /usr/sbin/nologin dhakshacrm >/dev/null
+fi
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    # On an update the service is started again; a first install waits for "dhaksha-crm-server setup".
+    if systemctl is-enabled -q dhaksha-crm-server 2>/dev/null; then systemctl restart dhaksha-crm-server || true; fi
+fi
+if [ -z "$2" ]; then
+    echo
+    echo "Dhaksha CRM server installed. Next: sudo dhaksha-crm-server setup"
+fi

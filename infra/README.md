@@ -1,1 +1,102 @@
-Planned for a later phase. Nothing here until the Phase 1 design is approved.
+# Hosting the Dhaksha CRM server
+
+The server is one Linux service with its own port and its own PostgreSQL database. It can share a
+machine with other services (Dhaksha Live, Dhaksha Inventory): nothing of theirs is touched and
+nothing has to be stopped. Dhaksha Inventory keeps its port (8080 by default) and its SQLite file;
+the CRM uses port **8090** and the PostgreSQL database `crm`.
+
+No password is stored anywhere: the service runs as the system user `dhakshacrm` and reaches the
+local PostgreSQL through its socket, where PostgreSQL recognises that user without a password.
+(With Amazon RDS instead of a local database, the password comes from `CRM_DB_PASSWORD` or
+`--db-password-file`, fetched from AWS Secrets Manager; see `backend/README.md`.)
+
+## What the machine needs
+
+- Ubuntu 22.04 or newer, or Debian 12 or newer, on a 64-bit Intel/AMD processor (`uname -m` says
+  `x86_64`). An ARM machine (`aarch64`) needs a package built for ARM.
+- About 300 MB of free memory and 1 GB of disk for a start.
+- A free TCP port (8090, or another one).
+
+Check first, and keep the output:
+
+```bash
+lsb_release -ds; uname -m; free -h; df -h /
+sudo ss -ltnp          # which ports are in use, and by what
+```
+
+## Install (about five minutes)
+
+1. Copy the package to the machine (from the computer that has the file and the SSH key):
+
+   ```bash
+   scp -i your-key.pem dhaksha-crm-server_1.0.0_amd64.deb ubuntu@SERVER-ADDRESS:
+   ```
+
+2. On the machine:
+
+   ```bash
+   sudo apt update
+   sudo apt install ./dhaksha-crm-server_1.0.0_amd64.deb     # also installs PostgreSQL if it is missing
+   sudo dhaksha-crm-server setup
+   ```
+
+   `setup` creates the database role and the database, loads the tables, roles and permissions,
+   starts the service and prints the **one-time setup code**. It refuses to continue when the port
+   is taken; then set another `PORT` in `/etc/default/dhaksha-crm-server` and run it again.
+   Running it twice is harmless: an existing database is left as it is.
+
+3. Open the port in AWS: *EC2 → Instances → the instance → Security → Security group → Edit
+   inbound rules → Add rule*: Custom TCP, port `8090`. For a first test set the source to *My IP*
+   rather than everyone.
+
+4. Test from any computer: `http://SERVER-ADDRESS:8090/api/health` in a browser answers
+   `{"ok":true,"service":"dhaksha-crm"}`.
+
+5. First super admin: start the Dhaksha CRM application, type `SERVER-ADDRESS:8090` as the server
+   address, choose *Create an account* and fill in the setup code. The code stops working once a
+   super admin exists. Everyone else creates an account and is approved by an administrator.
+
+## Day to day
+
+```bash
+dhaksha-crm-server status            # running? which port?
+sudo dhaksha-crm-server logs         # latest messages
+sudo dhaksha-crm-server setup-code   # the setup code again (while no super admin exists)
+sudo systemctl restart dhaksha-crm-server
+sudo -u postgres pg_dump -Fc crm > crm-$(date +%F).dump     # backup; copy it off the machine
+```
+
+An update is `sudo apt install ./dhaksha-crm-server_<new version>_amd64.deb`. Removing the package
+(`sudo apt remove dhaksha-crm-server`) stops the service and keeps the database.
+
+## HTTPS: before real use
+
+With a bare address such as `http://15.x.x.x:8090` passwords are still never sent (key login), but
+everything else, including customer data and the session token, crosses the internet readable.
+Use that for a test with made-up data only.
+
+Certificates are issued for names, so real use needs a DNS name (for example
+`crm.yourcompany.in` → the static IP). Then either
+
+- put Caddy or nginx in front (ports 80 and 443; check that Dhaksha Live does not already use
+  them, or add the name to the web server that does), with `ADDRESS=127.0.0.1` in
+  `/etc/default/dhaksha-crm-server`; Caddy's whole configuration is
+
+  ```
+  crm.yourcompany.in {
+      reverse_proxy 127.0.0.1:8090
+  }
+  ```
+
+- or give the server the certificate files itself: `EXTRA_ARGS=--cert ... --key ...`.
+
+The applications then use `crm.yourcompany.in` as the server address.
+
+## Build the package
+
+```bash
+QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/package_server.sh [version]
+```
+
+Tested in clean Ubuntu 22.04 containers (PostgreSQL 14) with systemd: install, `setup`, first super
+admin with the setup code, restart after reboot, removal keeping the data.

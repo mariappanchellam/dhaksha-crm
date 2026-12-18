@@ -1,0 +1,12 @@
+# Settings of the Dhaksha CRM server. After a change: sudo systemctl restart dhaksha-crm-server
+# No passwords belong in this file. The server reaches the local PostgreSQL through its socket
+# as the system user dhakshacrm, which needs no password.
+
+# Port the applications connect to. 8080 is Dhaksha Inventory's default, so the CRM uses 8090.
+PORT=8090
+# 0.0.0.0 = reachable from outside; 127.0.0.1 = only through a local HTTPS proxy such as Caddy.
+ADDRESS=0.0.0.0
+DB_NAME=crm
+# More options, for example HTTPS done by the server itself (files readable by the user dhakshacrm):
+#EXTRA_ARGS=--cert /etc/dhaksha-crm-server/fullchain.pem --key /etc/dhaksha-crm-server/privkey.pem
+EXTRA_ARGS=

@@ -1,0 +1,69 @@
+#!/bin/bash
+# Administration of the Dhaksha CRM server.
+#   sudo dhaksha-crm-server setup        create the database (once) and start the service
+#   sudo dhaksha-crm-server setup-code   show the one-time code for creating the first super admin
+#   dhaksha-crm-server status            is it running, on which port
+#   sudo dhaksha-crm-server logs         the latest messages of the service
+set -euo pipefail
+APP=/opt/dhaksha-crm-server
+PORT=8090; ADDRESS=0.0.0.0; DB_NAME=crm; DB_USER=dhakshacrm
+[ -r /etc/default/dhaksha-crm-server ] && . /etc/default/dhaksha-crm-server
+need_root() { [ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }; }
+as_postgres() { runuser -u postgres -- "$@"; }
+sql() { as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$1" -Atc "$2"; }
+
+case "${1:-}" in
+setup)
+    need_root
+    command -v psql >/dev/null && id postgres >/dev/null 2>&1 || { echo "PostgreSQL is not installed. Run: sudo apt install postgresql"; exit 1; }
+    as_postgres psql -X -d postgres -Atc "select 1" >/dev/null 2>&1 || { echo "PostgreSQL is not running. Run: sudo systemctl start postgresql"; exit 1; }
+    version="$(sql postgres "show server_version_num")"
+    [ "$version" -ge 140000 ] || { echo "PostgreSQL 14 or newer is needed (found $(sql postgres 'show server_version'))."; exit 1; }
+    if ! systemctl is-active -q dhaksha-crm-server 2>/dev/null && ss -ltn 2>/dev/null | grep -q ":$PORT "; then
+        echo "Port $PORT is already used by another program. Set another PORT in /etc/default/dhaksha-crm-server and run setup again."; exit 1
+    fi
+    [ "$(sql postgres "select count(*) from pg_roles where rolname='$DB_USER'")" = 1 ] || { sql postgres "create role \"$DB_USER\" login"; echo "Database role $DB_USER created (no password: local socket only)."; }
+    [ "$(sql postgres "select count(*) from pg_database where datname='$DB_NAME'")" = 1 ] || { as_postgres createdb "$DB_NAME"; echo "Database $DB_NAME created."; }
+    if [ "$(sql "$DB_NAME" "select count(*) from information_schema.tables where table_schema='crm' and table_name='users'")" = 1 ]; then
+        echo "Database $DB_NAME already holds the CRM tables: left as they are."
+    else
+        as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/schema.sql" >/dev/null
+        as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/seed_roles.sql" >/dev/null
+        echo "Tables, roles and permissions loaded."
+    fi
+    as_postgres psql -X -q -v ON_ERROR_STOP=1 -v api_role="$DB_USER" -d "$DB_NAME" -f "$APP/database/api_role.sql" >/dev/null
+    if [ -d /run/systemd/system ]; then
+        systemctl enable -q dhaksha-crm-server
+        systemctl restart dhaksha-crm-server
+        sleep 3
+        systemctl is-active -q dhaksha-crm-server || { echo "The service did not start:"; journalctl -u dhaksha-crm-server -n 20 --no-pager; exit 1; }
+        echo "The Dhaksha CRM server is running on port $PORT and starts again after a reboot."
+        "$0" setup-code
+    else
+        echo "Database ready. (No systemd here: start the server yourself.)"
+    fi
+    ;;
+setup-code)
+    need_root
+    code="$(journalctl -u dhaksha-crm-server -b --no-pager -o cat | awk '/one-time setup code/ {found=1; next} found && NF == 1 {last=$1; found=0} END {print last}')"
+    if [ "$(sql "$DB_NAME" "select count(*) from crm.user_roles where role_code='SUPER_ADMIN'" 2>/dev/null || echo 0)" != 0 ]; then
+        echo "A super admin already exists; the setup code no longer works."
+    elif [ -n "$code" ]; then
+        echo "One-time setup code for the first super admin: $code"
+        echo "In the application: Create an account, fill in the setup code."
+    else
+        echo "No setup code in the service's messages. Try: sudo systemctl restart dhaksha-crm-server, then this command again."
+    fi
+    ;;
+status)
+    systemctl status dhaksha-crm-server --no-pager -n 0 || true
+    echo "Port: $PORT   address: $ADDRESS   database: $DB_NAME"
+    ;;
+logs)
+    need_root
+    journalctl -u dhaksha-crm-server -n "${2:-50}" --no-pager
+    ;;
+*)
+    sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+esac

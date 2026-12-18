@@ -1,0 +1,29 @@
+[Unit]
+Description=Dhaksha CRM server
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dhakshacrm
+Group=dhakshacrm
+# Settings (port, HTTPS certificate ...) live in /etc/default/dhaksha-crm-server
+Environment=PORT=8090
+Environment=ADDRESS=0.0.0.0
+Environment=DB_HOST=/var/run/postgresql
+Environment=DB_PORT=5432
+Environment=DB_NAME=crm
+Environment=DB_USER=dhakshacrm
+EnvironmentFile=-/etc/default/dhaksha-crm-server
+Environment=LC_ALL=C.UTF-8
+ExecStart=/opt/dhaksha-crm-server/dhaksha_crm_server --port ${PORT} --address ${ADDRESS} --db-host ${DB_HOST} --db-port ${DB_PORT} --db-name ${DB_NAME} --db-user ${DB_USER} $EXTRA_ARGS
+Restart=on-failure
+RestartSec=3
+# The server needs the network and the database socket, nothing else
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
