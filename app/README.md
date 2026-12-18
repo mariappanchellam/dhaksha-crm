@@ -1,0 +1,84 @@
+# Dhaksha CRM app (Android and Windows)
+
+One Qt Quick application, built from the same source for Android phones and for
+Windows (it also runs on Linux, which is how it is tested). It talks to the
+server in `backend/` and to nothing else.
+
+What a person sees depends on their permissions from the server: the menu is
+built from them, and the server checks every request again. The app holds no
+business rules of its own.
+
+| Screen | Who typically uses it |
+|---|---|
+| Dashboard (day counts, crashes and invoices by status, approved and unpaid) | Chennai roles |
+| Crashes, crash page with next-step buttons, report a crash, inspection | Customer, dealer, Chennai CRM and service |
+| Stock, parts requests, dispatches and receipts | Dealer, inventory |
+| Invoices (lines, submit, verify, approve, revisions), payments | Dealer accounts, service, finance |
+| Price list, masters, users and registrations | Chennai roles, admin |
+| Notifications, my account | Everyone |
+
+## Sign-in and what is kept on the device
+
+- Sign-in is the server's key login: the password is turned into a key pair on
+  the device and only a signature goes to the server. The password is never
+  sent or stored.
+- Kept on the device: the server address, the user's **public** key and profile,
+  a copy of the last answers to read requests, and the outbox. No password,
+  token or private key is written to disk; the app carries no AWS keys or
+  database passwords.
+- **Offline:** a person who has signed in on this device before can open the
+  app without a connection (the password is checked against the remembered
+  public key) and sees the last copies, marked as such. Crash reports and
+  inspections written offline wait in the outbox and are sent, once only
+  (`clientRef`), when the server is reachable. Everything else needs a
+  connection.
+
+## Build
+
+Needs Qt 6.11 (Quick, QuickControls2, Network) and CMake.
+
+```sh
+# Desktop (Linux, or Windows with Qt's own kit)
+cmake -S app -B build/app -DCMAKE_PREFIX_PATH=/path/to/Qt/6.11.1/gcc_64
+cmake --build build/app
+build/app/dhaksha_crm
+
+# Android APK (arm64, Android 9 and later). Needs the Android SDK, NDK and a JDK.
+# Signing: QT_ANDROID_KEYSTORE_PATH, _ALIAS and _STORE_PASS point at a keystore kept OUTSIDE the repository.
+QT_ANDROID=~/Qt/6.11.1/android_arm64_v8a QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/build_android.sh
+
+# Windows installer, cross-built on Linux with MinGW-w64 and NSIS
+python3 scripts/fetch_qt_windows.py      # once: Qt's MinGW kit for Windows
+scripts/build_windows.sh                 # DhakshaCRM-Setup.exe and a zip
+scripts/test_windows_installer.sh        # installs, runs and removes it under Wine
+```
+
+Each script lists its settings at the top. Build folders and `out/` are ignored by git. **Android updates install only when signed with the same key as the
+first install, so the keystore must be kept safe and never committed.**
+
+The Windows installer installs for the current user (no administrator rights),
+asks for the server address and stores it. Silent install:
+`DhakshaCRM-Setup.exe /S /SERVER=crm.example.in`. It installs the application
+only; the server and its database are set up separately (`backend/README.md`).
+
+## Tests
+
+```sh
+# A server with made-up data (needs PostgreSQL and the built backend)
+python3 app/tests/demo_data.py --build build/backend --pg-port 5432
+
+# Opens every screen as every role, walks one crash from report to payment,
+# checks offline use; fails on any QML warning
+QT_QPA_PLATFORM=offscreen build/app/crm_ui_test --server http://127.0.0.1:8090 \
+  --users admin,crm,svc,inv,fin,dealer,tech,acc,farmer --walk DEMO0002
+```
+
+`dhaksha_crm --selftest <file>` checks that the interface loads and HTTPS is
+available; the installer test uses it.
+
+## Not in this version
+
+Photos and other attachments, push notifications, device keys and signed
+approvals, GPS capture, editing of masters beyond adding, price-list upload and
+SLA policy editing. The server has the operations for several of these; the
+screens are not built yet. The icon is a placeholder, not the Dhaksha logo.

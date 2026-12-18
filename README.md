@@ -4,8 +4,8 @@ Dealer management, drone crash management, inventory, service invoicing and paym
 tracking (15-day SLA) for Dhaksha Unmanned Systems.
 
 **Status: Phase 1 (analysis and design) approved on 18 Dec 2026. Phase 2 (backend and
-database) is in progress:** the API server is in `backend/`. Web, Android and AWS deployment
-are later phases. Parked: the meaning of "CIL DIDI" and the AWS server.
+database) is in progress:** the API server is in `backend/`, and the application for Android
+and Windows is in `app/` (first version). Web and AWS deployment are later phases. Parked: the meaning of "CIL DIDI" and the AWS server.
 
 Private repository: contains internal business design. Do not make it public.
 Raw workbooks, text exports, staging CSVs and reports are kept out of git (see `.gitignore`).
@@ -23,7 +23,8 @@ Raw workbooks, text exports, staging CSVs and reports are kept out of git (see `
 | `scripts/xlsx_inventory.py` | Lists formulas, dropdowns, hidden sheets, merged cells and flowchart shapes in the original .xlsx files | 1 |
 | `backend/` | API server: Qt 6 / C++ (reused from Dhaksha_Inventory) on PostgreSQL, with an OpenAPI contract. See `backend/README.md` | 2 |
 | `web/` | Chennai dashboard and customer web view | 3+ |
-| `android/` | Dealer and technician app (offline-first) | 4+ |
+| `app/` | The application for Android phones and Windows: one Qt Quick program for all roles, with offline use for crash reports and inspections. See `app/README.md` | 4 |
+| `scripts/build_android.sh`, `scripts/build_windows.sh` and helpers | Build the APK and the Windows installer | 4 |
 | `infra/` | AWS deployment (instance to be confirmed) | 7 |
 
 The design document with the analysis, open questions, roles and screen specs is kept
