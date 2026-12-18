@@ -48,7 +48,6 @@ END $$;
 CREATE TABLE dealers (
   dealer_id          bigserial PRIMARY KEY,
   dealer_code        text NOT NULL UNIQUE,                 -- CRM id, e.g. DLR-0001
-  sap_vendor_code    text UNIQUE,                          -- SP code from "SP Name" sheet, e.g. 54010937
   legal_name         text NOT NULL,
   contact_person     text,
   mobile             text,
@@ -62,6 +61,17 @@ CREATE TABLE dealers (
   status             text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','SUSPENDED','CLOSED')),
   created_at         timestamptz NOT NULL DEFAULT now(),
   updated_at         timestamptz NOT NULL DEFAULT now()
+);
+
+-- SAP service-partner codes. A dealer can have more than one; Tensilite has 54011807 and 54013328
+-- (Maris 18 Dec: keep both, selectable under the dealer). The code is picked on each invoice.
+CREATE TABLE dealer_sap_codes (
+  dealer_id        bigint NOT NULL REFERENCES dealers ON DELETE CASCADE,
+  sap_vendor_code  text NOT NULL UNIQUE,                   -- SP code from "SP Name" sheet, e.g. 54010937
+  label            text,                                   -- optional, e.g. a branch name
+  is_active        boolean NOT NULL DEFAULT true,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (dealer_id, sap_vendor_code)
 );
 
 CREATE TABLE roles (
@@ -478,6 +488,7 @@ CREATE TABLE crash_invoices (
   invoice_no        text NOT NULL UNIQUE,        -- DHK-INV-2026-00001, kept through every revision
   crash_id          bigint NOT NULL UNIQUE REFERENCES crash_reports,  -- one primary invoice per crash
   dealer_id         bigint NOT NULL REFERENCES dealers,
+  sap_vendor_code   text,                        -- which of the dealer's SAP codes this invoice is raised under
   bill_to           text NOT NULL DEFAULT 'DHAKSHA' CHECK (bill_to IN ('DHAKSHA','CUSTOMER')), -- Maris 18 Dec: Dhaksha pays in warranty, AMC and insurance; the customer pays out of warranty and for pilot error (qc_category 'Pilot Error')
   dealer_invoice_ref text,                       -- dealer's own GST invoice number
   status            invoice_status NOT NULL DEFAULT 'DRAFT',
@@ -489,7 +500,8 @@ CREATE TABLE crash_invoices (
   fully_paid_at     timestamptz,
   created_by        bigint NOT NULL REFERENCES users,
   created_at        timestamptz NOT NULL DEFAULT now(),
-  row_version       int NOT NULL DEFAULT 0
+  row_version       int NOT NULL DEFAULT 0,
+  FOREIGN KEY (dealer_id, sap_vendor_code) REFERENCES dealer_sap_codes (dealer_id, sap_vendor_code)
 );
 CREATE TABLE invoice_revisions (
   revision_id     bigserial PRIMARY KEY,

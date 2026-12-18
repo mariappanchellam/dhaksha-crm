@@ -2,6 +2,8 @@ erDiagram
   DEALERS ||--o{ USERS : employs
   DEALERS ||--o{ WAREHOUSES : owns
   DEALERS ||--o{ DEALER_ASSIGNMENTS : receives
+  DEALERS ||--|{ DEALER_SAP_CODES : "SAP codes"
+  DEALER_SAP_CODES ||--o{ CRASH_INVOICES : "raised under"
   CUSTOMERS ||--o{ DRONES : owns
   CUSTOMERS ||--o{ PILOTS : employs
   DRONE_MODELS ||--o{ DRONES : "model of"

@@ -508,8 +508,9 @@ def parse_sp(book, f, wbname):
             f.add("INFO", "conflict", wbname, s, rn, "SP Name", repr(cells[1]), "Extra spaces / possibly truncated name", "Use the full legal name")
     for k, codes in byname.items():
         if len(codes) > 1:
-            f.add("WARN", "conflict", wbname, s, "", "SP Name", ", ".join(codes),
-                  "Same service partner name has more than one SP code", "Confirm if these are two branches or a duplicate")
+            f.add("INFO", "mapping", wbname, s, "", "SP Name", ", ".join(codes),
+                  "Same service partner name has more than one SP code",
+                  "Kept as one dealer with all codes; the code is picked on each invoice")
     return out
 
 
