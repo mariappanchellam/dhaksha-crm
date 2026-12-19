@@ -110,7 +110,12 @@ int main(int argc, char *argv[])
         setText("loginField", user);
         setText("passwordField", password);
         QMetaObject::invokeMethod(window->findChild<QObject *>("loginButton"), "clicked");
-        return waitFor([&] { return api->property("loggedIn").toBool() && current() && current()->property("menu").isValid(); }, 30000);
+        const bool in = waitFor([&] { return api->property("loggedIn").toBool() && current() && current()->property("menu").isValid(); }, 30000);
+        if (!in) {   // say why, in the words the person would see
+            QObject *error = window->findChild<QObject *>("loginError");
+            QTextStream(stdout) << "  sign-in page says: " << (error ? error->property("text").toString() : QStringLiteral("(no message)")) << Qt::endl;
+        }
+        return in;
     };
     auto signOut = [&] {
         QMetaObject::invokeMethod(api, "logout");
