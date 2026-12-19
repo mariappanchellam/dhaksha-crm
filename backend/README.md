@@ -6,11 +6,11 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
 
 | Path | What it holds |
 |---|---|
-| `openapi.yaml` | The API contract: 87 operations, each with the permission it needs |
+| `openapi.yaml` | The API contract: 88 operations, each with the permission it needs |
 | `server/` | `dhaksha_crm_server`: sign-in, users, masters, crash, inventory, invoice, payments, SLA job |
 | `shared/`, `third_party/monocypher/` | Crypto copied unchanged from Dhaksha_Inventory, so existing accounts keep working |
 | `tools/keytool.cpp` | `crm_keytool`: command-line stand-in for the client side of the login (tests, first admin) |
-| `tests/e2e.py` | End-to-end test against a real PostgreSQL (321 checks) |
+| `tests/e2e.py` | End-to-end test against a real PostgreSQL (340 checks) |
 
 ## What is built
 
@@ -25,6 +25,8 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
   the schema apply. The server refuses to start with a database role that would bypass them.
 - **Masters**: dealers with several SAP vendor codes, customers, drones (warranty status always
   computed), models, components, warehouses, engineers, price lists (draft, approve).
+- **Price list from Excel**: `POST /api/price-lists/import` reads the price list workbook (.xlsx, or CSV), says what
+  it would load, and with `load` creates the materials and a draft price list, which applies after approval.
 - **Prices by role**: customers get the customer price incl. GST only, technicians customer prices
   only, dealer price and margin need `price.view_dealer`, Dhaksha's cost is for Chennai only.
 - **Crash flow**: report (customer, dealer or Chennai) with offline-safe `clientRef`, duplicate check,
@@ -45,8 +47,7 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
 - **In-app notifications** for the main events, and an audit trail of every change.
 
 Not built yet (later phases or parked): file attachments (S3), push / SMS / e-mail delivery,
-per-device keys and signed approvals (Android phase), price-list upload through the API (use
-`database/load_staging.sql`), kits, pilots, editing the SLA policy through the API, AWS deployment.
+per-device keys and signed approvals (Android phase), kits, pilots, editing the SLA policy through the API, AWS deployment.
 
 ## Build
 

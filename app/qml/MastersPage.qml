@@ -85,7 +85,53 @@ ListPage {
                 fields: [{ key: "sapVendorCode", label: "SAP vendor code", required: true }, { key: "label", label: "Label (what the code is used for)" }],
                 onOk: function(v) { act("POST", "/api/dealers/" + r.dealerId + "/sap-codes", v, done("SAP code added.")) } })
     }
-    actions: Btn { visible: Api.can("master.manage") && page.chip !== "priceLists"; text: "Add"; highlighted: true; onClicked: page.add() }
+    // ---- price list from the Excel workbook: choose the file, see what it holds, load it as a draft, approve ----
+    function choosePriceFile() {
+        Api.pickFile("Price list (*.xlsx *.csv)", function(name, base64, text) { page.lookAtPriceFile(name, base64, text) })
+    }
+    function priceFileBody(name, base64, text) {
+        var body = /\.csv$/i.test(name) ? { csv: text } : { xlsx: base64 }
+        body.fileName = name
+        return body
+    }
+    function lookAtPriceFile(name, base64, text) {
+        act("POST", "/api/price-lists/import", priceFileBody(name, base64, text), function(look) {
+            var lines = [look.toLoad + " materials with prices can be loaded (" + look.newMaterials + " new, " + look.knownMaterials + " already known)."]
+            if (look.skipped > 0) {
+                lines.push(look.skipped + " rows are left out:")
+                for (var i = 0; i < Math.min(5, look.skippedRows.length); ++i)
+                    lines.push("  row " + look.skippedRows[i].row + (look.skippedRows[i].materialCode ? " (" + look.skippedRows[i].materialCode + ")" : "") + ": " + look.skippedRows[i].reason)
+                if (look.skipped > 5) lines.push("  and " + (look.skipped - 5) + " more")
+            }
+            if (look.sample.length)
+                lines.push("First row: " + look.sample[0].materialCode + "  " + look.sample[0].description + ", customer price " + Theme.money(look.sample[0].customerPriceInclGst))
+            lines.push("The list is loaded as a draft. Its prices apply after you approve it.")
+            if (look.toLoad === 0) { Theme.error("No row of this file can be loaded. " + (look.skippedRows.length ? "Row " + look.skippedRows[0].row + ": " + look.skippedRows[0].reason : "")); return }
+            form.show({ title: "Load “" + name + "”?", text: lines.join("\n"), okText: "Load",
+                fields: [{ key: "name", label: "Name of the price list", required: true, value: name.replace(/\.[A-Za-z]+$/, "") },
+                         { key: "effectiveFrom", label: "Prices apply from", type: "date", required: true, value: Api.today() }],
+                onOk: function(v) {
+                    var body = page.priceFileBody(name, base64, text)
+                    body.load = true; body.name = v.name; body.effectiveFrom = v.effectiveFrom
+                    act("POST", "/api/price-lists/import", body, function(loaded) {
+                        page.load()
+                        page.loadedList = loaded.priceList
+                        approveTimer.restart()
+                    }, loaded_text(look.toLoad))
+                } })
+        })
+    }
+    function loaded_text(n) { return n + " materials loaded as a draft price list." }
+    property var loadedList: null
+    Timer {   // the next question opens after the first dialog has closed
+        id: approveTimer
+        interval: 350
+        onTriggered: if (page.loadedList) page.tapped(page.loadedList)
+    }
+    actions: [
+        Btn { objectName: "loadPriceList"; visible: Api.can("price.manage") && page.chip === "priceLists"; text: "Load Excel"; highlighted: true; onClicked: page.choosePriceFile() },
+        Btn { visible: Api.can("master.manage") && page.chip !== "priceLists"; text: "Add"; highlighted: true; onClicked: page.add() }
+    ]
     delegate: Card {
         required property var modelData
         width: ListView.view.width

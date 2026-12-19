@@ -5,6 +5,8 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QGuiApplication>
 #include <QJsonDocument>
@@ -658,4 +660,15 @@ QString Api::exportRows(const QString &name, const QVariantList &rows)
         return tr("The file could not be written to %1.").arg(dir);
     return tr("%1 rows exported to %2").arg(rows.size()).arg(QDir::toNativeSeparators(out.fileName()));
 #endif
+}
+
+void Api::pickFile(const QString &nameFilter, const QJSValue &callback)
+{
+    // getOpenFileContent works on a computer, on Android and inside the browser sandbox.
+    QFileDialog::getOpenFileContent(nameFilter, [callback](const QString &fileName, const QByteArray &content) {
+        if (fileName.isEmpty() || !callback.isCallable())
+            return;
+        QJSValue cb = callback;
+        cb.call({QJSValue(QFileInfo(fileName).fileName()), QJSValue(QString::fromLatin1(content.toBase64())), QJSValue(QString::fromUtf8(content))});
+    });
 }

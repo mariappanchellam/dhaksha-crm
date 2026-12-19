@@ -2,7 +2,7 @@
 //   dhaksha_crm --selftest <file>   loads the user interface, writes what it found to <file> and exits
 //                                   (0 = the screens load and HTTPS is available). Used to test an installation.
 #include <QFile>
-#include <QGuiApplication>
+#include <QApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QSslSocket>
@@ -22,7 +22,7 @@ void collect(QtMsgType type, const QMessageLogContext &, const QString &message)
 
 int main(int argc, char *argv[])
 {
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);   // QApplication: the file chooser needs QtWidgets
     QCoreApplication::setOrganizationName(QStringLiteral("Dhaksha"));
     QCoreApplication::setApplicationName(QStringLiteral("DhakshaCRM"));
     QQuickStyle::setStyle(QStringLiteral("Material"));

@@ -21,6 +21,12 @@ Every list screen and the dashboard's materials list have an **Export** button: 
 saved as a CSV file that Excel opens (a download in the browser, the Downloads folder on a computer, the app's
 own Download folder on Android). It holds only what the server sent to that person.
 
+**Price list from Excel.** An inventory manager (permission `price.manage`) opens *Masters, Price lists, Load Excel*,
+chooses the price list workbook (`.xlsx`, or its CSV export), sees how many materials it holds and which rows are left
+out and why, loads it as a draft and approves it. The workbook is the one also loaded into Dhaksha Inventory: columns
+*Material*, *Material Description*, *Dealer Price (DP)*, *GST Rate*, *Dealer margin (DM)* or *Customer Basic price*,
+and optionally *HSN*, *MRP*, *Activity Reference*, *hours*. `app/tests/sample_price_list.xlsx` is a made-up example.
+
 ## Sign-in and what is kept on the device
 
 - Sign-in is the server's key login: the password is turned into a key pair on
@@ -61,6 +67,7 @@ scripts/test_windows_installer.sh        # installs, runs and removes it under W
 source ~/emsdk/emsdk_env.sh
 QT_WASM=~/Qt/6.11.1/wasm_singlethread QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/build_web.sh
 node app/tests/web_test.js http://127.0.0.1:8090 crm test-password-1234      # Chromium (Playwright) against the demo server
+node app/tests/web_price_test.js http://127.0.0.1:8090 inv test-password-1234 app/tests/sample_price_list.xlsx   # Excel price list in the browser
 
 # Linux packages (x86-64): a .deb and a tar.gz with install.sh. Needs patchelf and dpkg-deb.
 QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/build_linux.sh
@@ -111,6 +118,6 @@ available; the installer test uses it.
 ## Not in this version
 
 Photos and other attachments, push notifications, device keys and signed
-approvals, GPS capture, editing of masters beyond adding, price-list upload and
+approvals, GPS capture, editing of masters beyond adding and
 SLA policy editing. The server has the operations for several of these; the
 screens are not built yet. The icon is a placeholder, not the Dhaksha logo.

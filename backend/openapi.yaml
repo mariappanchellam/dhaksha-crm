@@ -1082,6 +1082,47 @@ paths:
           $ref: '#/components/responses/Error'
       security:
       - session: []
+  /api/price-lists/import:
+    post:
+      tags:
+      - Prices
+      summary: Read or load a price list from the Excel workbook
+      description: 'Reads the price list workbook (.xlsx as base64 in xlsx, or its CSV export as text in csv) and
+        answers how many materials it holds and which rows are left out and why. With load true it adds the materials
+        (or updates their description and HSN) and creates a DRAFT price list, which applies after approval.
+
+
+        Needs: price.manage.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                xlsx: {type: string, description: The workbook, base64}
+                csv: {type: string, description: The CSV export of the sheet}
+                fileName: {type: string}
+                load: {type: boolean, description: false or absent only looks}
+                name: {type: string, description: Name of the price list}
+                effectiveFrom: {type: string, format: date}
+      responses:
+        '200':
+          description: What the file holds (nothing changed)
+          content:
+            application/json:
+              schema:
+                type: object
+        '201':
+          description: Loaded as a draft price list
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
   /api/price-lists/{id}/approve:
     post:
       tags:

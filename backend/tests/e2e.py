@@ -485,6 +485,52 @@ def main():
     expect(404, call("GET", f"/api/crashes/{d_crash['crashId']}", b_admin), "another dealer cannot open it")
     ok(d_crash["crashId"] in [x["crashId"] for x in expect(200, call("GET", "/api/crashes", crm), "list CRM")["crashes"]], "Chennai sees the dealer's report")
 
+    # ---- price list from the Excel workbook ------------------------------------------------------
+    def workbook(rows):   # a minimal .xlsx with one sheet of text cells and a title line above the heading
+        import io, zipfile, base64
+        from xml.sax.saxutils import escape
+        def col(i): return chr(ord("A") + i)
+        body = "".join('<row r="%d">%s</row>' % (r + 1, "".join('<c r="%s%d" t="inlineStr"><is><t>%s</t></is></c>' % (col(i), r + 1, escape(str(v))) for i, v in enumerate(row)))
+                       for r, row in enumerate(rows))
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
+            z.writestr("_rels/.rels", '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+            z.writestr("xl/workbook.xml", '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Spares Price List" sheetId="1" r:id="rId1"/></sheets></workbook>')
+            z.writestr("xl/_rels/workbook.xml.rels", '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+            z.writestr("xl/worksheets/sheet1.xml", '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>%s</sheetData></worksheet>' % body)
+        return base64.b64encode(buf.getvalue()).decode()
+    head = ["HSN", "Material", "Material Description", "Delaer Price (DP)", "GST Rate", "GST amount", "Dealer Price (Incl. GST)", "Dealer margin (DM)",
+            "Customer Basic price", "Customer Sale Price (Inc. GST)", "MRP (Exc. GST)", "Activity Reference", "hours", "S/Location"]
+    sheet = [["Made-up price list for the test"], head,
+             ["68151300", "T-9001", "Test top plate", "604.41", "0.18", "108.79", "713.2", "120.88", "725.29", "855.84", "725.29", "Top plate replacement", "2.5", "DSRV"],
+             ["85261000", "9002.0", "Test sensor", "2,564", "18", "", "", "512.8", "3076.8", "3630.62", "3076.8", "Sensor replacement", "2", "DSRV"],
+             ["", "T-9001", "Twice in the file", "10", "0.18", "", "", "2", "", "", "", "", "", ""],
+             ["", "T-9003", "No price", "", "0.18", "", "", "", "", "", "", "", "", ""],
+             ["", "T-9004", "=cmd formula text", "100", "0.05", "", "", "", "120", "", "", "", "", ""]]
+    xlsx = workbook(sheet)
+    expect(403, call("POST", "/api/price-lists/import", fin, {"xlsx": xlsx}), "finance cannot load a price list")
+    expect(400, call("POST", "/api/price-lists/import", inv, {"xlsx": "bm90IGEgemlw"}), "a file that is not a workbook is refused")
+    expect(400, call("POST", "/api/price-lists/import", inv, {"csv": "Material,Material Description\nA,B\n"}), "a sheet without prices is refused")
+    lists_before = len(expect(200, call("GET", "/api/price-lists", inv), "price lists")["priceLists"])
+    look = expect(200, call("POST", "/api/price-lists/import", inv, {"xlsx": xlsx, "fileName": "test.xlsx"}), "look at the Excel price list")
+    ok(look["toLoad"] == 3 and look["skipped"] == 2 and look["newMaterials"] == 3 and look["loaded"] is False and look["sheet"] == "Spares Price List",
+       "the look says what would be loaded: 3 rows, 2 skipped with a reason")
+    ok(look["sample"][0]["customerPriceInclGst"] == 855.84 and look["sample"][1]["materialCode"] == "9002", "customer price worked out as in the workbook; code read as text")
+    ok(len(call("GET", "/api/price-lists", inv)[1]["priceLists"]) == lists_before, "looking changes nothing")
+    done = expect(201, call("POST", "/api/price-lists/import", inv, {"xlsx": xlsx, "fileName": "test.xlsx", "name": "Test list", "load": True}), "load the Excel price list")
+    new_list = done["priceList"]["priceListId"]
+    ok(done["priceList"]["status"] == "DRAFT" and done["loaded"] is True, "the loaded list is a draft")
+    ok(not any(x["materialCode"] == "T-9001" for x in call("GET", "/api/prices", fin)[1]["prices"]), "a loaded draft is not in force")
+    expect(200, call("POST", f"/api/price-lists/{new_list}/approve", inv), "approve the loaded list")
+    prices = {x["materialCode"]: x for x in expect(200, call("GET", "/api/prices", fin), "prices after the load")["prices"]}
+    ok(round(float(prices["T-9001"]["customerPriceInclGst"]), 2) == 855.84 and float(prices["9002"]["dealerPrice"]) == 2564 and float(prices["T-9004"]["dealerMarginPct"]) == 0.2,
+       "loaded prices are in force: DM amount, 18 as a percentage and customer basic price all give the margin")
+    ok(prices["T-9001"]["activityName"] == "Top plate replacement" and float(prices["T-9001"]["stdHours"]) == 2.5, "activity and hours are kept")
+    ok("dealerPrice" not in {k for x in expect(200, call("GET", "/api/prices", customer), "customer prices after the load")["prices"] for k in x}, "customers still see no dealer price")
+    again = expect(200, call("POST", "/api/price-lists/import", inv, {"csv": ",".join(head) + "\n,T-9001,Test top plate renamed,700,0.18,,,140,,,,,,\n"}), "look at a CSV price list")
+    ok(again["toLoad"] == 1 and again["knownMaterials"] == 1 and again["newMaterials"] == 0, "a CSV export works too and known materials are recognised")
+
     # ---- audit trail --------------------------------------------------------------------------
     audit = expect(200, call("GET", f"/api/audit?invoiceId={invoice_id}", admin), "audit")["audit"]
     ok(len(audit) > 20 and {"INVOICE_STATUS", "PAYMENT_PAYMENT", "PAYMENT_REVERSAL"} <= {a["action"] for a in audit}, "audit trail kept")

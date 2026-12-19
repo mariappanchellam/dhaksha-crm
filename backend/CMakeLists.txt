@@ -23,9 +23,14 @@ qt_add_executable(dhaksha_crm_server
     server/Db.cpp server/Db.h
     server/InventoryImport.cpp server/InventoryImport.h
     server/RoutesMasters.cpp
+    server/PriceImport.cpp server/PriceImport.h
+    server/XlsxReader.cpp server/XlsxReader.h
+    third_party/miniz/miniz.c
     server/RoutesCrash.cpp
     server/RoutesInventory.cpp
     server/RoutesInvoice.cpp)
+target_include_directories(dhaksha_crm_server PRIVATE third_party/miniz)
+set_source_files_properties(third_party/miniz/miniz.c PROPERTIES SKIP_AUTOMOC ON)
 target_link_libraries(dhaksha_crm_server PRIVATE dhaksha_crypto Qt6::Network Qt6::Sql Qt6::HttpServer)
 set_target_properties(dhaksha_crm_server PROPERTIES WIN32_EXECUTABLE FALSE)
 

@@ -67,8 +67,8 @@ PageBase {
         }
         Text {
             visible: page.materials.length === 0
-            text: Api.can("master.manage") ? "No price list is in force yet. Add the materials and approve a price list under Masters."
-                                           : "No price list is in force yet."
+            text: Api.can("price.manage") ? "No price list is in force yet. Load the Excel price list under Masters, Price lists, and approve it."
+                                          : "No price list is in force yet. An inventory manager loads it from the Excel price list."
             color: Theme.muted; font.pixelSize: 14; Layout.fillWidth: true; wrapMode: Text.Wrap
         }
         Text {
@@ -84,7 +84,7 @@ PageBase {
             implicitHeight: Math.min(contentHeight, 380)
             clip: true
             model: page.shownMaterials
-            ScrollBar.vertical: ScrollBar { policy: materialList.contentHeight > materialList.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
+            ScrollBar.vertical: ScrollBar {}
             delegate: Rectangle {
                 required property var modelData
                 required property int index

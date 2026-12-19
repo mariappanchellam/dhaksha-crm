@@ -1,7 +1,10 @@
 // Master data: dealers, customers, drones, models, components, prices, warehouses, engineers.
 #include "ApiServer.h"
+#include "PriceImport.h"
 
 #include <QHttpServerRequest>
+#include <cmath>
+#include <QDate>
 
 using Method = QHttpServerRequest::Method;
 
@@ -259,7 +262,65 @@ void ApiServer::registerMasterRoutes()
                 " FROM price_lists p ORDER BY p.effective_from DESC, p.price_list_id DESC"))}};
         });
     });
-    // A draft list (loaded by database/load_staging.sql) takes effect only after approval.
+    // Loads a price list from the Excel workbook (or its CSV export). Without "load": true nothing is
+    // changed and the answer says what would be loaded. With it: materials are added (or their
+    // description and HSN updated) and a DRAFT price list is created, which takes effect after approval.
+    m_http.route("/api/price-lists/import", Method::Post, [this](const QHttpServerRequest &r) {
+        return api(r, [](Ctx &c) {
+            c.need("price.manage");
+            const PriceTable table = readPriceTable(c.body);
+            QStringList codes;
+            for (const PriceRow &p : table.rows)
+                codes << p.materialCode;
+            const qint64 known = table.rows.isEmpty() ? 0 : c.db.scalar(QStringLiteral(
+                "SELECT count(*) FROM components WHERE material_code = ANY(string_to_array(?, chr(31)))"), {codes.join(QChar(31))}).toLongLong();
+            QJsonArray skipped, sample;
+            for (int i = 0; i < qMin(50, int(table.skipped.size())); ++i)
+                skipped << table.skipped.at(i);
+            for (int i = 0; i < qMin(5, int(table.rows.size())); ++i) {
+                const PriceRow &p = table.rows.at(i);
+                sample << QJsonObject{{"materialCode", p.materialCode}, {"description", p.description}, {"dealerPrice", p.dealerPrice}, {"gstRate", p.gstRate},
+                                      {"dealerMarginPct", p.marginPct}, {"customerPriceInclGst", std::round(p.dealerPrice * (1 + p.marginPct) * (1 + p.gstRate) * 100) / 100}};
+            }
+            QJsonObject out{{"sheet", table.sheet}, {"rowsInFile", table.dataRows}, {"toLoad", table.rows.size()}, {"newMaterials", table.rows.size() - known},
+                            {"knownMaterials", known}, {"skipped", table.skipped.size()}, {"skippedRows", skipped}, {"sample", sample}, {"loaded", false}};
+            if (!c.body.value(QLatin1String("load")).toBool())
+                return out;
+            if (table.rows.isEmpty())
+                fail(400, QStringLiteral("No row of this file can be loaded."));
+            const QString name = c.str("name").isEmpty() ? QStringLiteral("Price list %1").arg(QDate::currentDate().toString(Qt::ISODate)) : c.str("name");
+            const QDate from = c.str("effectiveFrom").isEmpty() ? QDate::currentDate() : QDate::fromString(c.str("effectiveFrom"), Qt::ISODate);
+            if (!from.isValid())
+                fail(400, QStringLiteral("The start date is not a date."));
+            const qint64 listId = c.db.scalar(QStringLiteral("INSERT INTO price_lists (name, effective_from) VALUES (?, ?) RETURNING price_list_id"), {name, from}).toLongLong();
+            QHash<QString, qint64> activities;
+            for (const PriceRow &p : table.rows) {
+                const qint64 componentId = c.db.scalar(QStringLiteral(
+                    "INSERT INTO components (material_code, description, hsn_code) VALUES (?, ?, ?)"
+                    " ON CONFLICT (material_code) DO UPDATE SET description = EXCLUDED.description, hsn_code = COALESCE(EXCLUDED.hsn_code, components.hsn_code)"
+                    " RETURNING component_id"), {p.materialCode, p.description, p.hsn.isEmpty() ? QVariant() : QVariant(p.hsn)}).toLongLong();
+                qint64 activityId = 0;
+                if (!p.activity.isEmpty()) {
+                    if (!activities.contains(p.activity))
+                        activities.insert(p.activity, c.db.scalar(QStringLiteral(
+                            "INSERT INTO service_activities (name, std_hours) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET std_hours = EXCLUDED.std_hours RETURNING activity_id"),
+                            {p.activity, p.hours}).toLongLong());
+                    activityId = activities.value(p.activity);
+                }
+                c.db.exec(QStringLiteral("INSERT INTO component_prices (price_list_id, component_id, dealer_price, gst_rate, dealer_margin_pct, mrp_excl_gst, activity_id)"
+                                         " VALUES (?, ?, ?, ?, ?, ?, ?)"),
+                          {listId, componentId, p.dealerPrice, p.gstRate, p.marginPct, p.mrp < 0 ? QVariant() : QVariant(p.mrp), bindId(activityId)});
+            }
+            const QJsonObject list = c.db.row(QStringLiteral("SELECT * FROM price_lists WHERE price_list_id = ?"), {listId});
+            c.audit(QStringLiteral("IMPORT"), QStringLiteral("price_list"), listId, {},
+                    QJsonObject{{"name", name}, {"file", c.str("fileName")}, {"materials", table.rows.size()}, {"skipped", table.skipped.size()}});
+            out.insert("loaded", true);
+            out.insert("priceList", list);
+            c.status = 201;
+            return out;
+        });
+    });
+    // A draft list takes effect only after approval.
     m_http.route("/api/price-lists/<arg>/approve", Method::Post, [this](qint64 id, const QHttpServerRequest &r) {
         return api(r, [id](Ctx &c) {
             c.need("price.manage");

@@ -12,7 +12,7 @@ if(NOT DEFINED CRM_APP_VERSION_CODE)
     set(CRM_APP_VERSION_CODE 1)
 endif()
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Network Qml Quick QuickControls2)
 qt_standard_project_setup(REQUIRES 6.5)
 
 # The same login crypto as the server (password -> Ed25519 key, never sent).
@@ -40,7 +40,7 @@ qt_add_qml_module(crm_ui
     VERSION 1.0
     SOURCES Api.cpp Api.h
     QML_FILES ${_qml_paths})
-target_link_libraries(crm_ui PUBLIC dhaksha_crypto Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(crm_ui PUBLIC dhaksha_crypto Qt6::Gui Qt6::Widgets Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 target_compile_definitions(crm_ui PRIVATE CRM_APP_VERSION="${PROJECT_VERSION}.${CRM_APP_VERSION_CODE}")
 
 set(_win_rc)

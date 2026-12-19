@@ -83,6 +83,9 @@ public:
     Q_INVOKABLE QString nowIso() const;           // local time with UTC offset, e.g. 2026-12-18T10:30:00+05:30
     Q_INVOKABLE QString today() const;
     Q_INVOKABLE void copyText(const QString &text);
+    // Lets the person choose a file (the browser's or the system's file chooser) and gives the
+    // callback its name, its content as base64 and, for text files, as text.
+    Q_INVOKABLE void pickFile(const QString &nameFilter, const QJSValue &callback);
     // Writes the rows as a CSV file that Excel opens: a download in the browser, a file in the Downloads folder elsewhere.
     // Returns the sentence to show the person.
     Q_INVOKABLE QString exportRows(const QString &name, const QVariantList &rows);

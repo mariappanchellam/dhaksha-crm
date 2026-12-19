@@ -408,6 +408,38 @@ int main(int argc, char *argv[])
         check(as("farmer"), "walk: customer signs in again");
         push("CrashPage", openCrash);
         check(crashStatus() == "CLOSED" && !page()->property("crash").toMap().value("invoice").toMap().contains("invoiceId"), "walk: customer sees the crash closed and no invoice");
+
+        // the inventory manager loads the price list from the workbook (here its CSV form), and approves it
+        check(as("inv"), "price list: inventory manager signs in");
+        QMetaObject::invokeMethod(current(), "show", Q_ARG(QVariant, QStringLiteral("MastersPage")));
+        settle();
+        page()->setProperty("chip", "priceLists");
+        settle();
+        const QString priceCsv = QStringLiteral(
+            "Made-up price list\n"
+            "HSN,Material,Material Description,Delaer Price (DP),GST Rate,Dealer margin (DM),Customer Basic price,MRP (Exc. GST),Activity Reference,hours\n"
+            "68151300,WALK-1,Walk test top plate,604.41,0.18,120.88,725.29,725.29,Top plate replacement,2.5\n"
+            "85261000,WALK-2,Walk test sensor,2564,18,512.8,3076.8,3076.8,Sensor replacement,2\n"
+            ",WALK-3,Row without a price,,0.18,,,,,\n");
+        QMetaObject::invokeMethod(page(), "lookAtPriceFile", Q_ARG(QVariant, QStringLiteral("walk-prices.csv")), Q_ARG(QVariant, QString()), Q_ARG(QVariant, priceCsv));
+        check(waitFor([&] { return form()->property("opened").toBool(); }, 15000)
+                  && form()->property("spec").toMap().value("text").toString().contains(QLatin1String("2 materials with prices can be loaded"))
+                  && form()->property("spec").toMap().value("text").toString().contains(QLatin1String("dealer price is missing")),
+              "price list: the file is read; the dialog says 2 materials and why one row is left out");
+        check(fill({{"name", "Walk price list"}}), "price list: loaded as a draft");
+        check(waitFor([&] { return form()->property("opened").toBool() && form()->property("spec").toMap().value("title").toString().contains(QLatin1String("Approve")); }, 15000),
+              "price list: asks to approve the loaded list");
+        check(fill(), "price list: approved");
+        QMetaObject::invokeMethod(current(), "show", Q_ARG(QVariant, QStringLiteral("DashboardPage")));
+        settle();
+        bool onDashboard = false;
+        waitFor([&] {
+            for (const QVariant &m : page()->property("materials").toList())
+                if (m.toMap().value("materialCode").toString() == QLatin1String("WALK-2") && qRound(m.toMap().value("customerPriceInclGst").toDouble() * 100) == 363062)
+                    onDashboard = true;
+            return onDashboard;
+        }, 15000);
+        check(onDashboard, "price list: the dashboard lists the loaded materials with the customer price of the workbook");
         check(g_problems.size() == before, "walk: no warnings");
         signOut();
     }
