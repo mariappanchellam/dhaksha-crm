@@ -11,6 +11,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QFile>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -49,9 +50,22 @@ bool waitFor(const std::function<bool()> &condition, int timeoutMs = 20000)
     return condition();
 }
 
+// With --frames: one picture of the window per check, and a line "number|ok or FAILED|what was checked"
+// in frames.txt, from which app/tests/make_videos.py makes one video per test case.
+QQuickWindow *g_window = nullptr;
+QString g_frames;
+
 void check(bool ok, const QString &what)
 {
     ++g_checks;
+    if (!g_frames.isEmpty() && g_window) {
+        wait(250);
+        const QString name = QStringLiteral("%1").arg(g_checks, 4, 10, QLatin1Char('0'));
+        g_window->grabWindow().save(g_frames + QLatin1Char('/') + name + QStringLiteral(".png"));
+        QFile list(g_frames + QStringLiteral("/frames.txt"));
+        if (list.open(QIODevice::Append | QIODevice::Text))
+            list.write((name + (ok ? "|ok|" : "|FAILED|") + what + "\n").toUtf8());
+    }
     if (!ok)
         g_problems << QStringLiteral("FAILED: ") + what;
     std::fprintf(stderr, "%s %s\n", ok ? "ok  " : "FAIL", qPrintable(what));
@@ -70,7 +84,7 @@ int main(int argc, char *argv[])
 
     QCommandLineParser parser;
     parser.addOptions({{"server", "Server address", "url"}, {"password", "Password of the test users", "password"}, {"users", "Comma separated user names", "list"},
-                       {"shots", "Folder for screenshots", "dir"}, {"size", "Window size, e.g. 412x892", "wxh", "412x892"},
+                       {"shots", "Folder for screenshots", "dir"}, {"frames", "Folder for one picture per check (for the test videos)", "dir"}, {"size", "Window size, e.g. 412x892", "wxh", "412x892"},
                        {"stop-cmd", "Shell command that stops the server (offline check)", "cmd"}, {"start-cmd", "Shell command that starts it again", "cmd"},
                        {"walk", "Walk one crash from report to full payment through the screens, with this drone serial number", "serial"},
                        {"offline-user", "User for the offline check", "name"}, {"offline-serial", "Drone serial number for the offline crash report", "serial"}});
@@ -89,6 +103,12 @@ int main(int argc, char *argv[])
     }
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     window->resize(size.value(0).toInt(), size.value(1).toInt());
+    if (parser.isSet("frames")) {
+        g_frames = parser.value("frames");
+        QDir().mkpath(g_frames);
+        QFile::remove(g_frames + QStringLiteral("/frames.txt"));
+        g_window = window;
+    }
     QObject *api = engine.singletonInstance<QObject *>("DhakshaCrm", "Api");
     QObject *rootStack = window->findChild<QObject *>("rootStack");
 

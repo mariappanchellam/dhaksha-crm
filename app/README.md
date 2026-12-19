@@ -94,8 +94,12 @@ python3 app/tests/demo_data.py --build build/backend --pg-port 5432
 # Opens every screen as every role, walks one crash from report to payment,
 # checks offline use; fails on any QML warning
 QT_QPA_PLATFORM=offscreen build/app/crm_ui_test --server http://127.0.0.1:8090 \
-  --users admin,crm,svc,inv,fin,dealer,tech,acc,farmer --walk DEMO0002
+  --users admin,crm,svc,inv,fin,dealer,tech,acc,farmer --walk DEMO0003
 ```
+
+Test videos: add `--frames frames/` to the `crm_ui_test` line (one picture per check), then
+`python3 app/tests/make_videos.py frames/ videos/` makes one video per test case and `videos/test_cases.md`.
+`web_test.js` records a real browser video when given a mode (`desktop` or `phone`) and a video folder.
 
 `dhaksha_crm --selftest <file>` checks that the interface loads and HTTPS is
 available; the installer test uses it.
