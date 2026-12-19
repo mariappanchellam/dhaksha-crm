@@ -3,6 +3,9 @@
 Dealer management, drone crash management, inventory, service invoicing and payment
 tracking (15-day SLA) for Dhaksha Unmanned Systems.
 
+**Aim (stated by the owner, 19 Dec 2026):** avoid confusion and keep everything simple. This portal is meant
+to replace complex tools such as Zoho, so every screen and step should be the plainest one that does the job.
+
 **Status: Phase 1 (analysis and design) approved on 18 Dec 2026. Phase 2 (backend and
 database) is in progress:** the API server is in `backend/`, and the application for Android,
 Windows and Linux is in `app/` (first version). The server installs as a Linux service (`infra/README.md`). The browser version is the same application, published by the server. Parked: the meaning of "CIL DIDI".
