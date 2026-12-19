@@ -16,7 +16,8 @@ function check(what, ok) { if (!ok) { for (const a of api.filter(a => bad(a))) c
   const errors = [];
   page.on('response', r => { if (r.url().includes('/api/')) api.push({ path: new URL(r.url()).pathname, status: r.status(), method: r.request().method() }); });
   page.on('pageerror', e => errors.push(String(e)));
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  // the browser logs every refused request as an error; those are judged by their status above
+  page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()); });
   const shot = async name => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
   const seen = (path, method = 'GET') => api.some(a => a.path.startsWith(path) && a.method === method && a.status < 300);
 
