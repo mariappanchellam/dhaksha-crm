@@ -14,6 +14,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--build", required=True, help="folder with dhaksha_crm_server and crm_keytool")
 ap.add_argument("--pg-host", default="127.0.0.1"); ap.add_argument("--pg-port", default="5432"); ap.add_argument("--pg-admin", default="postgres")
 ap.add_argument("--db", default="crm_demo"); ap.add_argument("--port", default="8090"); ap.add_argument("--address", default="127.0.0.1")
+ap.add_argument("--web-root", default="", help="folder with the browser version to publish (scripts/build_web.sh)")
 ap.add_argument("--log", default="demo_server.log"); ap.add_argument("--stop", action="store_true"); ap.add_argument("--start-only", action="store_true", help="start the server on the existing demo database")
 A = ap.parse_args()
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); B = A.build
@@ -40,7 +41,7 @@ def register(l,full,**f):
 def login(n):
     ch=X(call("POST","/api/auth/challenge",b={"login":n})); return X(call("POST","/api/auth/login",b={"challengeId":ch["challengeId"],"signature":kt("login",n,ch["nonce"])["signature"]}))["token"]
 def start():
-    subprocess.Popen([B+"/dhaksha_crm_server","--port",A.port,"--address",A.address,"--db-host",A.pg_host,"--db-port",A.pg_port,"--db-name",DB,"--db-user","crm_demo_api","--auth-rate-limit","100000"],
+    subprocess.Popen([B+"/dhaksha_crm_server","--port",A.port,"--address",A.address,"--db-host",A.pg_host,"--db-port",A.pg_port,"--db-name",DB,"--db-user","crm_demo_api","--auth-rate-limit","100000"]+(["--web-root",A.web_root] if A.web_root else []),
         env=dict(os.environ,CRM_SETUP_CODE="demo-setup"),stdout=open(A.log,"a"),stderr=subprocess.STDOUT,start_new_session=True)
     for _ in range(100):
         try:

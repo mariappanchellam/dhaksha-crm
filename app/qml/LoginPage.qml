@@ -11,7 +11,7 @@ Item {
 
     function submit() {
         errorText.text = ""
-        Api.serverUrl = server.text
+        if (!Api.fixedServer) Api.serverUrl = server.text
         if (Api.serverUrl === "") { errorText.text = "Enter the server address you received from Dhaksha."; return }
         if (mode === "signin") { Api.login(login.text, password.text); return }
         if (password.text !== password2.text) { errorText.text = "The two passwords do not match."; return }
@@ -90,6 +90,7 @@ Item {
                 Field {
                     id: server
                     objectName: "serverField"
+                    visible: !Api.fixedServer
                     label: "Server address"
                     text: Api.serverUrl
                     placeholderText: "https://…"

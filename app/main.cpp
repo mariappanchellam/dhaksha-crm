@@ -37,6 +37,7 @@ int main(int argc, char *argv[])
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("DhakshaCrm", "Main");
 
+#ifndef Q_OS_WASM   // the browser does the HTTPS there; there is no command line to ask for a self-test
     if (selftest >= 0) {
         QTimer::singleShot(2500, &app, [&] {
             const bool loaded = !engine.rootObjects().isEmpty();
@@ -58,5 +59,6 @@ int main(int argc, char *argv[])
             QCoreApplication::exit(ok ? 0 : 1);
         });
     }
+#endif
     return app.exec();
 }

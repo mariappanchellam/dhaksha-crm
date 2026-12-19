@@ -16,7 +16,7 @@ Environment=DB_NAME=crm
 Environment=DB_USER=dhakshacrm
 EnvironmentFile=-/etc/default/dhaksha-crm-server
 Environment=LC_ALL=C.UTF-8
-ExecStart=/opt/dhaksha-crm-server/dhaksha_crm_server --port ${PORT} --address ${ADDRESS} --db-host ${DB_HOST} --db-port ${DB_PORT} --db-name ${DB_NAME} --db-user ${DB_USER} $EXTRA_ARGS
+ExecStart=/opt/dhaksha-crm-server/dhaksha_crm_server --web-root /opt/dhaksha-crm-server/web --port ${PORT} --address ${ADDRESS} --db-host ${DB_HOST} --db-port ${DB_PORT} --db-name ${DB_NAME} --db-user ${DB_USER} $EXTRA_ARGS
 Restart=on-failure
 RestartSec=3
 # The server needs the network and the database socket, nothing else

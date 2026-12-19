@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, user-scalable=0">
+  <title>Dhaksha CRM</title>
+  <style>
+    html, body { padding: 0; margin: 0; overflow: hidden; height: 100%; background: #173A2E;
+                 font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; }
+    #screen { width: 100%; height: 100%; display: none; }
+    #loader { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; }
+    .logo { width: 72px; height: 72px; border-radius: 20px; background: #1F6B52; display: flex; align-items: center;
+            justify-content: center; font-size: 40px; font-weight: 700; }
+    h1 { font-size: 26px; margin: 18px 0 6px; }
+    #status { color: #BFD3C8; font-size: 14px; min-height: 20px; }
+    .track { width: 220px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.15); margin-top: 22px; overflow: hidden; }
+    .fill { width: 40%; height: 100%; border-radius: 3px; background: #1F6B52; animation: slide 1.2s ease-in-out infinite; }
+    @keyframes slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+  </style>
+</head>
+<body onload="init()">
+  <div id="loader">
+    <div class="logo">D</div>
+    <h1>Dhaksha CRM</h1>
+    <div id="status">Loading…</div>
+    <div class="track"><div class="fill"></div></div>
+    <noscript>JavaScript is required to use this application.</noscript>
+  </div>
+  <div id="screen"></div>
+  <script>
+    async function init() {
+      const loader = document.querySelector('#loader');
+      const screen = document.querySelector('#screen');
+      const status = document.querySelector('#status');
+      try {
+        await qtLoad({
+          qt: {
+            onLoaded: () => { loader.style.display = 'none'; screen.style.display = 'block'; },
+            onExit: (exitData) => {
+              status.textContent = 'The application stopped. Please reload the page.';
+              screen.style.display = 'none'; loader.style.display = 'flex';
+            },
+            entryFunction: window.dhaksha_crm_entry,
+            containerElements: [screen],
+          }
+        });
+      } catch (e) {
+        console.error(e);
+        status.textContent = 'Could not start. Please use a current version of Chrome, Edge, Firefox or Safari.';
+      }
+    }
+  </script>
+  <script src="dhaksha_crm.js"></script>
+  <script src="qtloader.js"></script>
+</body>
+</html>

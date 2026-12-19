@@ -50,7 +50,8 @@ setup-code)
         echo "A super admin already exists; the setup code no longer works."
     elif [ -n "$code" ]; then
         echo "One-time setup code for the first super admin: $code"
-        echo "In the application: Create an account, fill in the setup code."
+        echo "In the application or in a browser at this server's address: Create an account,"
+        echo "tick 'I am setting up the first administrator' and fill in the setup code."
     else
         echo "No setup code in the service's messages. Try: sudo systemctl restart dhaksha-crm-server, then this command again."
     fi

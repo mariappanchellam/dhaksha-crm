@@ -51,6 +51,11 @@ qt_add_executable(dhaksha_crm main.cpp ${_win_rc})
 target_link_libraries(dhaksha_crm PRIVATE crm_ui crm_uiplugin Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 set_target_properties(dhaksha_crm PROPERTIES WIN32_EXECUTABLE TRUE)
 
+if(EMSCRIPTEN)
+    # Browser version (scripts/build_web.sh). The password-to-key step (Argon2) needs working memory on top of the UI.
+    target_link_options(dhaksha_crm PRIVATE -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=128MB)
+endif()
+
 if(ANDROID)
     # HTTPS on Android needs the OpenSSL libraries packaged inside the APK.
     include(FetchContent)

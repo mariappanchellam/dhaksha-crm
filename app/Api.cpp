@@ -17,6 +17,10 @@
 #define CRM_APP_VERSION "1.0"
 #endif
 
+#ifdef Q_OS_WASM
+#include <emscripten.h>
+#endif
+
 namespace {
 QString dataDir()
 {
@@ -28,7 +32,12 @@ QString dataDir()
 
 Api::Api(QObject *parent) : QObject(parent)
 {
+#ifdef Q_OS_WASM
+    // In a browser the application talks to the server that published the page.
+    m_serverUrl = QString::fromUtf8(emscripten_run_script_string("window.location.origin"));
+#else
     m_serverUrl = QSettings().value(QStringLiteral("serverUrl")).toString();
+#endif
     // Waiting crash reports are retried every half minute while somebody is signed in.
     m_outboxTimer.setInterval(30000);
     connect(&m_outboxTimer, &QTimer::timeout, this, [this] {
@@ -38,6 +47,15 @@ Api::Api(QObject *parent) : QObject(parent)
             flushOutbox();
     });
     m_outboxTimer.start();
+}
+
+bool Api::fixedServer() const
+{
+#ifdef Q_OS_WASM
+    return true;
+#else
+    return false;
+#endif
 }
 
 QString Api::version() const
@@ -57,7 +75,7 @@ void Api::setServerUrl(const QString &url)
         const bool local = clean.startsWith(QLatin1String("localhost")) || clean.at(0).isDigit();
         clean.prepend(local ? QLatin1String("http://") : QLatin1String("https://"));
     }
-    if (clean == m_serverUrl)
+    if (clean == m_serverUrl || fixedServer())
         return;
     m_serverUrl = clean;
     QSettings().setValue(QStringLiteral("serverUrl"), clean);
@@ -233,7 +251,8 @@ void Api::postOrQueue(const QString &path, const QVariantMap &body, const QStrin
     send(QStringLiteral("POST"), path, json, true, [this, callback, path, json, title](bool ok, int status, const QJsonObject &data, const QString &error) {
         QJSValue cb = callback;
         QJSEngine *engine = qjsEngine(this);
-        if (!ok && status == 0 && !json.value(QLatin1String("clientRef")).toString().isEmpty()) {
+        // A browser tab keeps nothing when it is closed, so nothing waits in an outbox there.
+        if (!ok && status == 0 && !fixedServer() && !json.value(QLatin1String("clientRef")).toString().isEmpty()) {
             QJsonArray items = readOutbox();
             items.append(QJsonObject{{"clientRef", json.value(QLatin1String("clientRef"))}, {"path", path}, {"body", json}, {"title", title},
                                      {"queuedAt", nowIso()}, {"login", m_user.value(QStringLiteral("login")).toString()}, {"server", m_serverUrl}});

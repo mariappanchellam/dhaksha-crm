@@ -2,15 +2,19 @@
 # Builds the installer of the Dhaksha CRM server for Debian and Ubuntu (x86-64):
 # build/dhaksha-crm-server_<version>_amd64.deb. It holds the server with the Qt libraries it needs, the database
 # scripts, a systemd service and the command dhaksha-crm-server (see infra/README.md).
+# It also holds the browser version of the application, which the server publishes at its own address:
+# run scripts/build_web.sh first (or set WEB_DIR to its result).
 # Needs: cmake ninja-build g++ patchelf dpkg-deb libpq5 and a desktop Qt kit with the Qt HTTP Server module.
 #   QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/package_server.sh [version]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${QT_DESKTOP:?Set QT_DESKTOP to the desktop Qt kit, e.g. ~/Qt/6.11.1/gcc_64}"
 QT_DESKTOP="$(realpath "$QT_DESKTOP")"
-VERSION="${1:-1.0.0}"
+VERSION="${1:-1.1.0}"
 BUILD="${BUILD_DIR:-$ROOT/build/backend}"
 OUT="${OUT_DIR:-$ROOT/build}"
+WEB="${WEB_DIR:-$ROOT/build/web}"
+[ -f "$WEB/dhaksha_crm.wasm.gz" ] || { echo "Browser version not found in $WEB: run scripts/build_web.sh first."; exit 1; }
 cmake -S "$ROOT/backend" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_DESKTOP"
 cmake --build "$BUILD"
 
@@ -29,6 +33,7 @@ done
 patchelf --set-rpath '$ORIGIN/lib' "$APP/dhaksha_crm_server" "$APP/crm_keytool"
 strip --strip-unneeded "$APP/dhaksha_crm_server" "$APP/crm_keytool"
 printf '[Paths]\nPrefix = .\nPlugins = plugins\n' > "$APP/qt.conf"
+mkdir -p "$APP/web" && cp "$WEB"/index.html "$WEB"/*.js "$WEB"/*.gz "$WEB"/*.wasm "$WEB"/*.png "$APP/web/"
 cp "$ROOT/database/schema.sql" "$ROOT/database/seed_roles.sql" "$ROOT/database/api_role.sql" "$APP/database/"
 install -m 755 "$D/dhaksha-crm-server" "$PKG/usr/bin/dhaksha-crm-server"
 install -m 644 "$D/dhaksha-crm-server.service" "$PKG/lib/systemd/system/"
@@ -51,5 +56,6 @@ Description: Dhaksha CRM server
  Keeps its data in PostgreSQL; "dhaksha-crm-server setup" creates the database.
 CONTROL
 find "$PKG" -type d -exec chmod 755 {} +
+chmod 644 "$APP"/web/*
 dpkg-deb --root-owner-group --build "$PKG" "$OUT/dhaksha-crm-server_${VERSION}_amd64.deb" >/dev/null
 ls -la "$OUT/dhaksha-crm-server_${VERSION}_amd64.deb"

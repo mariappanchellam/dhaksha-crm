@@ -276,6 +276,14 @@ void ApiServer::serveStatic(const QHttpServerRequest &request, QHttpServerRespon
     headers.append("Content-Type", mimeFor(file));
     headers.append("X-Content-Type-Options", "nosniff");
     headers.append("Cache-Control", "no-cache");
+    // The big WebAssembly file is shipped pre-compressed (see scripts/build_web.sh).
+    QFile gz(file + QLatin1String(".gz"));
+    if (request.value("Accept-Encoding").contains("gzip") && gz.open(QIODevice::ReadOnly)) {
+        headers.append("Content-Encoding", "gzip");
+        headers.append("Vary", "Accept-Encoding");
+        responder.write(gz.readAll(), headers, Status::Ok);
+        return;
+    }
     responder.write(f.readAll(), headers, Status::Ok);
 }
 

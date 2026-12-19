@@ -39,6 +39,7 @@ class Api : public QObject
     Q_PROPERTY(bool online READ online NOTIFY onlineChanged)
     Q_PROPERTY(QVariantList outbox READ outbox NOTIFY outboxChanged)
     Q_PROPERTY(QString version READ version CONSTANT)
+    Q_PROPERTY(bool fixedServer READ fixedServer CONSTANT)   // in a browser: the server is the one the page came from
 
 public:
     explicit Api(QObject *parent = nullptr);
@@ -57,6 +58,7 @@ public:
     bool online() const { return m_online; }
     QVariantList outbox() const;
     QString version() const;
+    bool fixedServer() const;
 
     Q_INVOKABLE void login(const QString &login, const QString &password);
     // profile: login, fullName, mobile, email, party, dealerCode, customerCode, setupCode

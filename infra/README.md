@@ -52,8 +52,10 @@ sudo ss -ltnp          # which ports are in use, and by what
 4. Test from any computer: `http://SERVER-ADDRESS:8470/api/health` in a browser answers
    `{"ok":true,"service":"dhaksha-crm"}`.
 
-5. First super admin: start the Dhaksha CRM application, type `SERVER-ADDRESS:8470` as the server
-   address, choose *Create an account* and fill in the setup code. The code stops working once a
+5. First super admin: open `http://SERVER-ADDRESS:8470` in a browser (the server publishes the
+   browser version of the application there), or start the Dhaksha CRM application and type
+   `SERVER-ADDRESS:8470` as the server address. Choose *Create an account*, tick *I am setting up
+   the first administrator* and fill in the setup code. The code stops working once a
    super admin exists. Everyone else creates an account and is approved by an administrator.
 
 ## Day to day
@@ -66,7 +68,8 @@ sudo systemctl restart dhaksha-crm-server
 sudo -u postgres pg_dump -Fc crm > crm-$(date +%F).dump     # backup; copy it off the machine
 ```
 
-An update is `sudo apt install ./dhaksha-crm-server_<new version>_amd64.deb`. Removing the package
+An update is `sudo apt install -o Dpkg::Options::=--force-confold ./dhaksha-crm-server_<new version>_amd64.deb`
+(the option keeps your settings file, for example a changed port, without asking). The database is kept. Removing the package
 (`sudo apt remove dhaksha-crm-server`) stops the service and keeps the database.
 
 ## HTTPS: before real use
@@ -95,8 +98,10 @@ The applications then use `crm.yourcompany.in` as the server address.
 ## Build the package
 
 ```bash
+source ~/emsdk/emsdk_env.sh
+QT_WASM=~/Qt/6.11.1/wasm_singlethread QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/build_web.sh    # browser version
 QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/package_server.sh [version]
 ```
 
 Tested in clean Ubuntu 22.04 containers (PostgreSQL 14) with systemd: install, `setup`, first super
-admin with the setup code, restart after reboot, removal keeping the data.
+admin with the setup code, restart after reboot, removal keeping the data, update from 1.0.0 to 1.1.0 with a changed port, and the browser version signing in against the packaged service.

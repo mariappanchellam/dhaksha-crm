@@ -1,7 +1,7 @@
-# Dhaksha CRM app (Android, Windows and Linux)
+# Dhaksha CRM app (Android, Windows, Linux and the browser)
 
 One Qt Quick application, built from the same source for Android phones and for
-Windows and Linux desktops. It talks to the
+Windows and Linux desktops, and for the browser (WebAssembly), where the server publishes it at its own address. It talks to the
 server in `backend/` and to nothing else.
 
 What a person sees depends on their permissions from the server: the menu is
@@ -52,6 +52,12 @@ python3 scripts/fetch_qt_windows.py      # once: Qt's MinGW kit for Windows
 scripts/build_windows.sh                 # DhakshaCRM-Setup.exe and a zip
 scripts/test_windows_installer.sh        # installs, runs and removes it under Wine
 
+# Browser version: needs Qt's WebAssembly kit and Emscripten 4.0.7. The server publishes build/web with --web-root,
+# and scripts/package_server.sh puts it into the server installer.
+source ~/emsdk/emsdk_env.sh
+QT_WASM=~/Qt/6.11.1/wasm_singlethread QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/build_web.sh
+node app/tests/web_test.js http://127.0.0.1:8090 crm test-password-1234      # Chromium (Playwright) against the demo server
+
 # Linux packages (x86-64): a .deb and a tar.gz with install.sh. Needs patchelf and dpkg-deb.
 QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/build_linux.sh
 scripts/test_linux_packages.sh build/DhakshaCRM-linux-x64.tar.gz build/dhaksha-crm_1.0.1_amd64.deb
@@ -74,6 +80,10 @@ The Linux packages carry Qt with them and work on X11 and Wayland desktops.
 
 They need a C library at least as new as the build machine's (built on Ubuntu 24.04: glibc 2.38,
 so Ubuntu 24.04, Debian 13, Fedora 39 or later). Build on an older system for older ones.
+
+In the browser there is no server address to type (it is the address of the page), nothing is kept
+when the tab is closed except the remembered public key, and nothing is queued offline: a crash
+report needs a connection there. The first visit downloads about 9 MB.
 
 ## Tests
 
