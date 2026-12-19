@@ -18,6 +18,8 @@ Page {
     property alias delegate: list.delegate
     property alias form: formDialog
     property alias actions: actionRow.data  // buttons shown beside the search box
+    // Every list can be saved as a file: the rows that are shown now, as the server sent them for this person.
+    function exportShown() { Theme.notify(Api.exportRows(page.title || "list", page.shown)) }
     readonly property var shown: {
         var out = []
         for (var i = 0; i < rows.length; ++i)
@@ -47,6 +49,7 @@ Page {
             spacing: 8
             TextField { id: search; Layout.fillWidth: true; placeholderText: page.searchHint; selectByMouse: true }
             RowLayout { id: actionRow; spacing: 6 }
+            Btn { objectName: "exportButton"; text: "Export"; flat: true; implicitHeight: 40; enabled: page.shown.length > 0; onClicked: page.exportShown() }
         }
         Flow {
             visible: page.chips.length > 0

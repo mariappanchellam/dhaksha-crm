@@ -12,6 +12,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QFile>
+#include <QStandardPaths>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -180,6 +181,22 @@ int main(int argc, char *argv[])
             QObject *item = pageStack()->property("currentItem").value<QObject *>();
             check(item && item->property("failure").toString().isEmpty() && g_problems.size() == before,
                   QStringLiteral("%1: %2 opens%3").arg(user, page, item ? QStringLiteral(" ") + item->property("failure").toString() : QString()));
+            // every list can be exported: the file must appear and hold one line per row plus the heading
+            if (item && item->metaObject()->indexOfMethod("exportShown()") >= 0 && item->property("shown").toList().size() > 0) {
+                const QDir downloads(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+                const QStringList had = downloads.entryList({"dhaksha-crm-*.csv"});
+                QMetaObject::invokeMethod(item, "exportShown");
+                QString made;
+                for (const QString &f : downloads.entryList({"dhaksha-crm-*.csv"}))
+                    if (!had.contains(f))
+                        made = f;
+                QFile csv(downloads.filePath(made));
+                const int lines = !made.isEmpty() && csv.open(QIODevice::ReadOnly) ? csv.readAll().count('\n') : 0;
+                check(lines >= item->property("shown").toList().size() + 1, QStringLiteral("%1: %2 exports %3 rows to a file").arg(user, page).arg(item->property("shown").toList().size()));
+                csv.close();
+                QFile::remove(downloads.filePath(made));
+                wait(1100);   // file names carry the minute; the next list gets its own check either way
+            }
             shot(user + QLatin1Char('-') + page);
             // detail pages behind the lists
             if (page == QLatin1String("CrashListPage")) {

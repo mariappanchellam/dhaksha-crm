@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QRegularExpression>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QNetworkReply>
@@ -573,4 +574,88 @@ QString Api::today() const
 void Api::copyText(const QString &text)
 {
     QGuiApplication::clipboard()->setText(text);
+}
+
+// ---------------------------------------------------------------------------
+// export to a file
+// ---------------------------------------------------------------------------
+
+namespace {
+// "customerPriceInclGst" -> "Customer price incl gst"
+QString columnTitle(const QString &key)
+{
+    QString out;
+    for (const QChar ch : key) {
+        if (ch.isUpper() && !out.isEmpty())
+            out += QLatin1Char(' ');
+        out += out.isEmpty() ? ch.toUpper() : ch.toLower();
+    }
+    return out;
+}
+
+QString csvCell(const QVariant &value)
+{
+    QString text = value.typeId() == QMetaType::Bool ? (value.toBool() ? QStringLiteral("yes") : QStringLiteral("no")) : value.toString();
+    // a cell that a spreadsheet would run as a formula is written as text
+    if (!text.isEmpty() && QStringLiteral("=+-@").contains(text.at(0)) && value.typeId() == QMetaType::QString)
+        text.prepend(QLatin1Char('\''));
+    if (text.contains(QLatin1Char(',')) || text.contains(QLatin1Char('"')) || text.contains(QLatin1Char('\n')))
+        text = QLatin1Char('"') + text.replace(QLatin1Char('"'), QLatin1String("\"\"")) + QLatin1Char('"');
+    return text;
+}
+} // namespace
+
+QString Api::exportRows(const QString &name, const QVariantList &rows)
+{
+    if (rows.isEmpty())
+        return tr("There is nothing to export.");
+    // columns: every field that holds a plain value, in the order of first appearance
+    QStringList columns;
+    for (const QVariant &row : rows) {
+        const QVariantMap map = row.toMap();
+        for (auto it = map.cbegin(); it != map.cend(); ++it) {
+            const int type = it.value().typeId();
+            if (type != QMetaType::QVariantMap && type != QMetaType::QVariantList && !columns.contains(it.key()))
+                columns << it.key();
+        }
+    }
+    QStringList lines;
+    QStringList header;
+    for (const QString &c : std::as_const(columns))
+        header << csvCell(columnTitle(c));
+    lines << header.join(QLatin1Char(','));
+    for (const QVariant &row : rows) {
+        const QVariantMap map = row.toMap();
+        QStringList cells;
+        for (const QString &c : std::as_const(columns))
+            cells << csvCell(map.value(c));
+        lines << cells.join(QLatin1Char(','));
+    }
+    // the byte order mark makes Excel read the file as UTF-8 (rupee sign, Tamil names)
+    const QByteArray csv = QByteArray("\xEF\xBB\xBF") + lines.join(QLatin1String("\r\n")).toUtf8() + "\r\n";
+    QString file = name;
+    file.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9_-]+")), QStringLiteral("-"));
+    file = QStringLiteral("dhaksha-crm-%1-%2.csv").arg(file.toLower(), QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmm")));
+#ifdef Q_OS_WASM
+    EM_ASM({
+        const bytes = HEAPU8.slice($0, $0 + $1);
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' }));
+        link.download = UTF8ToString($2);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    }, csv.constData(), int(csv.size()), file.toUtf8().constData());
+    return tr("%1 rows exported to %2 (see your browser's downloads).").arg(rows.size()).arg(file);
+#else
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    if (dir.isEmpty() || !QDir().mkpath(dir))
+        dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QDir().mkpath(dir);
+    QSaveFile out(QDir(dir).filePath(file));
+    if (!out.open(QIODevice::WriteOnly) || out.write(csv) != csv.size() || !out.commit())
+        return tr("The file could not be written to %1.").arg(dir);
+    return tr("%1 rows exported to %2").arg(rows.size()).arg(QDir::toNativeSeparators(out.fileName()));
+#endif
 }

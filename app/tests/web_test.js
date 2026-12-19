@@ -43,7 +43,18 @@ function check(what, ok) { if (!ok) { for (const a of api.filter(a => bad(a))) c
   await page.waitForTimeout(2500);
   await shot('2-home');
 
-  // desktop layout: the menu stays on the left, first entry at y = 90, 36 pixels apart
+  // the first screen is the dashboard with the materials; its Export button gives a file (desktop layout)
+  if (!phone) {
+    const download = page.waitForEvent('download', { timeout: 8000 }).catch(() => null);
+    await tap(1108, 135);
+    const file = await download;
+    const text = file ? require('fs').readFileSync(await file.path(), 'utf8') : '';
+    check(`export gives a file (${file ? file.suggestedFilename() : 'none'}, ${text.split('\n').length - 2} rows)`, !!file && /\.csv$/.test(file.suggestedFilename()) && text.split('\n').length > 2);
+    await page.waitForTimeout(1200);
+    await shot('2-export');
+  }
+
+  // desktop layout: the menu stays on the left, first entry at y = 119, 48 pixels apart
   // phone layout: the menu opens with the button at the top left, entries 48 pixels apart from y = 130
   for (let i = 1; i <= (phone ? 5 : 8); ++i) {
     const before = api.length;
@@ -52,7 +63,7 @@ function check(what, ok) { if (!ok) { for (const a of api.filter(a => bad(a))) c
       await shot(`3-menu-open-${i}`);
       await tap(120, 130 + 48 * i);
     } else {
-      await tap(90, 90 + 36 * i);
+      await tap(90, 119 + 48 * i);
     }
     await page.waitForTimeout(1800);
     await shot(`3-menu-${i}`);

@@ -13,7 +13,7 @@ Item {
     readonly property var menu: {
         var c = function(p) { return Api.can(p) }
         var all = [
-            { page: "DashboardPage", label: "Dashboard", show: c("report.view") },
+            { page: "DashboardPage", label: "Dashboard", show: c("report.view") || c("price.view_customer") || c("price.view_dealer") },
             { page: "CrashListPage", label: "Crashes", show: c("crash.view_own") || c("crash.view_all") },
             { page: "ReportCrashPage", label: "Report a crash", show: c("crash.report") },
             { page: "StockPage", label: "Stock", show: c("inventory.view_own") || c("inventory.view_all") },

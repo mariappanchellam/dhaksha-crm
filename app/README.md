@@ -10,12 +10,16 @@ business rules of its own.
 
 | Screen | Who typically uses it |
 |---|---|
-| Dashboard (day counts, crashes and invoices by status, approved and unpaid) | Chennai roles |
+| Dashboard: the materials with their prices (searchable, scrollable; each role sees only the prices it may), and for roles with reports the day counts, crashes and invoices by status, approved and unpaid | Everyone who may see prices |
 | Crashes, crash page with next-step buttons, report a crash, inspection | Customer, dealer, Chennai CRM and service |
 | Stock, parts requests, dispatches and receipts | Dealer, inventory |
 | Invoices (lines, submit, verify, approve, revisions), payments | Dealer accounts, service, finance |
 | Price list, masters, users and registrations | Chennai roles, admin |
 | Notifications, my account | Everyone |
+
+Every list screen and the dashboard's materials list have an **Export** button: the rows on the screen are
+saved as a CSV file that Excel opens (a download in the browser, the Downloads folder on a computer, the app's
+own Download folder on Android). It holds only what the server sent to that person.
 
 ## Sign-in and what is kept on the device
 
