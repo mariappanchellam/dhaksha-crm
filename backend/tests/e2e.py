@@ -201,7 +201,7 @@ def main():
     p = expect(200, call("GET", "/api/prices", a_tech), "prices technician")["prices"][0]
     ok("dealerPrice" not in p and "dealerMarginPct" not in p and "procurementCost" not in p and p["customerBasicPrice"] == 1200, "technician sees customer prices only")
     p = expect(200, call("GET", "/api/prices", customer), "prices customer")["prices"][0]
-    ok(set(p) == {"componentId", "materialCode", "description", "hsnCode", "uom", "gstRate", "customerPriceInclGst"}, "customer sees only the customer price")
+    ok(set(p) == {"componentId", "materialCode", "description", "hsnCode", "uom", "gstRate", "customerPriceInclGst", "imageVersion"}, "customer sees only the customer price")
 
     # dealer admin manages only its own users
     users = expect(200, call("GET", "/api/users", a_admin), "dealer users")["users"]
@@ -591,6 +591,36 @@ def main():
     again = expect(200, call("POST", "/api/masters/import", admin, {"xlsx": basic}), "look at the same workbook again")
     ok(all(again[k]["new"] == 0 for k in ("dealers", "sapCodes", "customers", "drones", "engineers", "models")) and again["drones"]["known"] == 2,
        "loading the same workbook again would add nothing")
+    newer = workbook_sheets({"Model Details": [["UIN", "Serial Number", "Customer", "Customer Name", "Invoice Date", "Model", "Warranty Years", "Warranty Expiry"],
+                                               ["UT00AAAA1TC", "TESTX1P230001", "CIL", "Test Customer B", 46010, "TX2", 2, 46741],
+                                               ["", "TESTX1P230009", "RPTO", "Test Customer C", 46020, "TX1", 1, 46386]]})
+    look = expect(200, call("POST", "/api/masters/import", admin, {"xlsx": newer}), "look at a newer workbook")
+    ok(look["drones"]["changed"] == 1 and look["drones"]["new"] == 1 and look["customers"]["new"] == 1 and look["customers"]["changed"] == 1,
+       "a newer workbook: one drone changed, one new, one customer new, one customer's kind changed")
+    expect(201, call("POST", "/api/masters/import", admin, {"xlsx": newer, "load": True}), "load the newer workbook")
+    d1 = [d for d in call("GET", "/api/drones", admin)[1]["drones"] if d["serialNo"] == "TESTX1P230001"][0]
+    ok(d1["modelCode"] == "TX2" and d1["customerName"] == "Test Customer B" and float(d1["warrantyYears"]) == 2 and d1["uin"] == "UT00AAAA1TC" and d1["customerType"] == "CIL",
+       "the known drone took model, customer and warranty from the newer workbook; its UIN stayed")
+    ok(expect(200, call("POST", "/api/masters/import", admin, {"xlsx": newer}), "look again")["drones"]["changed"] == 0, "loading the newer workbook twice changes nothing more")
+
+    # ---- pictures of materials -------------------------------------------------------------------
+    import base64 as b64mod
+    comp = expect(200, call("GET", "/api/components", admin), "components")["components"][0]
+    def picture(cid):
+        with urllib.request.urlopen(f"{BASE}/api/components/{cid}/image", timeout=30) as resp:
+            return resp.headers.get("Content-Type"), resp.read()
+    kind, data = picture(comp["componentId"])
+    ok(kind == "image/svg+xml" and data.startswith(b"<svg") and comp["imageVersion"] == 0, "a material without a photo shows a drawn illustration")
+    png = b64mod.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+    expect(403, call("POST", f"/api/components/{comp['componentId']}/image", fin, {"image": b64mod.b64encode(png).decode()}), "finance cannot upload a picture")
+    expect(400, call("POST", f"/api/components/{comp['componentId']}/image", admin, {"image": b64mod.b64encode(b"<script>alert(1)</script>").decode()}), "something that is not a picture is refused")
+    up = expect(200, call("POST", f"/api/components/{comp['componentId']}/image", admin, {"image": b64mod.b64encode(png).decode()}), "upload a picture")
+    kind, data = picture(comp["componentId"])
+    ok(kind == "image/png" and data == png and up["imageVersion"] > 0, "the uploaded photo is shown, with a new version number")
+    ok(any(x["imageVersion"] > 0 for x in call("GET", "/api/components", admin)[1]["components"]), "the list of materials carries the picture version")
+    expect(200, call("DELETE", f"/api/components/{comp['componentId']}/image", admin), "remove the picture")
+    ok(picture(comp["componentId"])[0] == "image/svg+xml", "after removal the illustration is back")
+
 
     # ---- the administrator sees prices and may load and approve a price list (Maris, 21 Dec 2026) --
     me = expect(200, call("GET", "/api/me", admin), "administrator's permissions")

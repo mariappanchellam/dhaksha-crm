@@ -16,7 +16,8 @@ gcc_dir = os.path.dirname(subprocess.run(["x86_64-w64-mingw32-g++-posix", "-prin
 sysroot_lib = "/usr/x86_64-w64-mingw32/lib"
 search = [gcc_dir, sysroot_lib, os.path.join(kit, "bin")]
 
-PLUGINS = ["platforms/qwindows.dll", "tls/qschannelbackend.dll"]   # the window system and HTTPS
+PLUGINS = ["platforms/qwindows.dll", "tls/qschannelbackend.dll",   # the window system and HTTPS
+           "imageformats/qsvg.dll", "imageformats/qjpeg.dll"]       # pictures of materials
 QML_DIRS = ["QtCore", "QtQml", "QtQuick/Controls/Material", "QtQuick/Controls/Basic", "QtQuick/Controls/impl", "QtQuick/Layouts", "QtQuick/Templates", "QtQuick/Window"]
 QML_FILES = ["QtQuick/qmldir", "QtQuick/qtquick2plugin.dll", "QtQuick/plugins.qmltypes", "QtQuick/Controls/qmldir", "QtQuick/Controls/qtquickcontrols2plugin.dll", "QtQuick/Controls/plugins.qmltypes"]
 

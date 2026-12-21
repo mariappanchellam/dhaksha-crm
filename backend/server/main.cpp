@@ -41,6 +41,8 @@ int main(int argc, char *argv[])
         {"auth-rate-limit", "Sign-in and sign-up attempts allowed per address per minute (default 30).", "count", "30"},
         {"import-inventory-users", "Carry user accounts over from a Dhaksha_Inventory SQLite database, then exit. Needs --user-map.", "file"},
         {"user-map", "CSV 'username,party,code,roles' for --import-inventory-users.", "file"},
+        {"import-inventory-images", "Copy the uploaded part pictures of a Dhaksha_Inventory SQLite database to the CRM materials with the same material code, then exit.", "file"},
+        {"replace-images", "With --import-inventory-images: also replace pictures that CRM materials already have."},
     });
     parser.process(app);
 
@@ -72,6 +74,8 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    if (parser.isSet("import-inventory-images"))
+        return importInventoryImages(db, parser.value("import-inventory-images"), parser.isSet("replace-images"), out) ? 0 : 1;
     if (parser.isSet("import-inventory-users")) {
         if (!parser.isSet("user-map")) {
             out << "--import-inventory-users needs --user-map (which CRM party and roles each user gets)." << Qt::endl;

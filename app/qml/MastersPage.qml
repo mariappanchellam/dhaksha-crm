@@ -36,6 +36,7 @@ ListPage {
         })
     }
     function done(text) { return function() { Theme.notify(text); load() } }
+    function setPicture(componentId, base64) { act("POST", "/api/components/" + componentId + "/image", { image: base64 }, done("Photo saved.")) }
     function add() {
         if (chip === "dealers")
             form.show({ title: "New dealer", okText: "Add", fields: [{ key: "legalName", label: "Name of the firm", required: true }, { key: "contactPerson", label: "Contact person" }, { key: "mobile", label: "Mobile" },
@@ -80,6 +81,14 @@ ListPage {
         if (chip === "priceLists" && r.status === "DRAFT" && Api.can("price.manage"))
             form.show({ title: "Approve “" + r.name + "”?", text: "The prices of this list apply to parts recorded from its start date.", okText: "Approve", fields: [{ key: "remarks", label: "Remarks" }],
                 onOk: function(v) { act("POST", "/api/price-lists/" + r.priceListId + "/approve", v, done("Price list approved.")) } })
+        else if (chip === "components" && Api.can("master.manage"))
+            form.show({ title: r.materialCode + "  " + r.description, okText: "Continue",
+                text: "The picture of this material is shown in the materials list. Choose a photo (JPEG or PNG, up to 2 MB)." + (r.imageVersion > 0 ? "" : " Until then a drawn illustration is shown."),
+                fields: r.imageVersion > 0 ? [{ key: "remove", label: "Remove the photo and show the illustration again", type: "check" }] : [],
+                onOk: function(v) {
+                    if (v.remove) { act("DELETE", "/api/components/" + r.componentId + "/image", null, done("Photo removed.")); return }
+                    Api.pickFile("Pictures (*.jpg *.jpeg *.png)", function(name, base64) { page.setPicture(r.componentId, base64) })
+                } })
         else if (chip === "dealers" && Api.can("master.manage"))
             form.show({ title: r.legalName, okText: "Add the code", text: "Add another SAP vendor code for this dealer. The dealer picks one code per invoice.",
                 fields: [{ key: "sapVendorCode", label: "SAP vendor code", required: true }, { key: "label", label: "Label (what the code is used for)" }],
@@ -135,6 +144,7 @@ ListPage {
     function mastersLine(label, part) {
         if (!part || (part.found === 0 && part["new"] === 0 && part.skipped === 0)) return ""
         var text = label + ": " + part["new"] + " new"
+        if (part.changed > 0) text += ", " + part.changed + " changed"
         if (part.known > 0) text += ", " + part.known + " already known"
         if (part.skipped > 0) {
             text += ", " + part.skipped + " left out"
@@ -147,11 +157,12 @@ ListPage {
             var lines = [mastersLine("Service partners (dealers)", look.dealers), mastersLine("SAP codes", look.sapCodes), mastersLine("Customers", look.customers),
                          mastersLine("Drones", look.drones), mastersLine("Engineers", look.engineers), mastersLine("Drone models", look.models)].filter(function(l) { return l !== "" })
             var total = look.dealers["new"] + look.sapCodes["new"] + look.customers["new"] + look.drones["new"] + look.engineers["new"] + look.models["new"]
+                        + look.customers.changed + look.drones.changed
             if (total === 0) { Theme.notify("Nothing new in this file. " + lines.join(". ")); return }
-            lines.push("What is already in the CRM is not changed.")
+            lines.push("New records are added. A drone or customer that is already in the CRM is updated where this file says something else.")
             form.show({ title: "Load “" + name + "”?", text: lines.join("\n"), okText: "Load", fields: [],
                 onOk: function() {
-                    act("POST", "/api/masters/import", { xlsx: base64, fileName: name, load: true }, function() { page.all = ({}); page.load() }, total + " records loaded.")
+                    act("POST", "/api/masters/import", { xlsx: base64, fileName: name, load: true }, function() { page.all = ({}); page.load() }, total + " records loaded or updated.")
                 } })
         })
     }

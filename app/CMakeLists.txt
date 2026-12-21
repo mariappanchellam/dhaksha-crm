@@ -12,7 +12,7 @@ if(NOT DEFINED CRM_APP_VERSION_CODE)
     set(CRM_APP_VERSION_CODE 1)
 endif()
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Network Qml Quick QuickControls2)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Svg Network Qml Quick QuickControls2)
 qt_standard_project_setup(REQUIRES 6.5)
 
 # The same login crypto as the server (password -> Ed25519 key, never sent).
@@ -50,6 +50,10 @@ endif()
 qt_add_executable(dhaksha_crm main.cpp ${_win_rc})
 target_link_libraries(dhaksha_crm PRIVATE crm_ui crm_uiplugin Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 set_target_properties(dhaksha_crm PROPERTIES WIN32_EXECUTABLE TRUE)
+# Pictures of materials: drawn illustrations are SVG, uploaded photos JPEG or PNG. In the browser
+# build the plug-ins are linked in; elsewhere the deploy scripts put them beside the program.
+target_link_libraries(dhaksha_crm PRIVATE Qt6::Svg)
+qt_import_plugins(dhaksha_crm INCLUDE Qt6::QSvgPlugin Qt6::QJpegPlugin)
 
 if(EMSCRIPTEN)
     # Browser version (scripts/build_web.sh). The password-to-key step (Argon2) needs working memory on top of the UI.

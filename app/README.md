@@ -29,9 +29,18 @@ and optionally *HSN*, *MRP*, *Activity Reference*, *hours*. `app/tests/sample_pr
 
 **Masters from Excel.** An administrator (permission `master.manage`) opens *Masters, Load Excel* and chooses the
 *CRM Basic Details* workbook: sheets *Model Types*, *SP Name* (service partners become dealers, with all their SAP
-codes), *Model Details* (drones and their customers) and *Engineer Master*. The dialog counts what is new, what is
-already known and what is left out and why. Nothing already in the CRM is changed.
+codes), *Model Details* (drones and their customers) and *Engineer Master*. The dialog counts what is new, what would be
+changed, what is already known and what is left out and why.
 `app/tests/sample_basic_details.xlsx` is a made-up example.
+
+**Pictures of materials.** The dashboard shows the materials as picture tiles (or as a list), as Dhaksha Inventory
+does. A material without a photo shows a drawn illustration. An administrator sets a photo under *Masters, Components*
+by tapping the material (JPEG or PNG, up to 2 MB). Photos already uploaded in Dhaksha Inventory are copied on the
+server with `sudo dhaksha-crm-server import-inventory-images` (see `infra/README.md`).
+
+**A newer Excel updates what is loaded.** A newer price list workbook becomes a new price list that replaces the one
+in force once approved. A newer Basic Details workbook adds what is new and updates a known drone (model, customer,
+invoice date, warranty) and a known customer's kind where the file says something else; the dialog shows the counts first.
 
 ## Sign-in and what is kept on the device
 

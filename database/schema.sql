@@ -224,6 +224,12 @@ CREATE TABLE components (
   reorder_level  numeric(12,3) NOT NULL DEFAULT 0,
   is_active      boolean NOT NULL DEFAULT true
 );
+CREATE TABLE component_images (                 -- one picture per material, shown in the materials list (as in Dhaksha_Inventory)
+  component_id bigint PRIMARY KEY REFERENCES components ON DELETE CASCADE,
+  image        bytea NOT NULL,
+  mime         text NOT NULL CHECK (mime IN ('image/jpeg','image/png','image/webp')),
+  updated_at   timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE component_aliases (                -- other descriptions seen in BOM / tickets
   component_id bigint REFERENCES components ON DELETE CASCADE,
   alias        text NOT NULL,

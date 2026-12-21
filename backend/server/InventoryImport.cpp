@@ -111,3 +111,56 @@ bool importInventoryUsers(Db &db, const QString &sqliteFile, const QString &mapF
     out << "Inventory users: " << imported << " imported, " << skipped << " skipped" << Qt::endl;
     return true;
 }
+
+bool importInventoryImages(Db &db, const QString &sqliteFile, bool replace, QTextStream &out)
+{
+    struct Picture { QString partNo, mime; QByteArray image; };
+    QList<Picture> pictures;
+    {
+        QSqlDatabase src = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("inventory-images"));
+        src.setDatabaseName(sqliteFile);
+        src.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
+        if (!src.open()) {
+            out << "Cannot open " << sqliteFile << ": " << src.lastError().text() << Qt::endl;
+            return false;
+        }
+        QSqlQuery q(src);
+        if (!q.exec(QStringLiteral("SELECT part_no, image, image_mime FROM parts WHERE image IS NOT NULL"))) {
+            out << "That file is not a Dhaksha_Inventory database: " << q.lastError().text() << Qt::endl;
+            return false;
+        }
+        while (q.next())
+            pictures << Picture{q.value(0).toString().trimmed(), q.value(2).toString(), q.value(1).toByteArray()};
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("inventory-images"));
+    out << "Dhaksha_Inventory holds " << pictures.size() << " uploaded part pictures." << Qt::endl;
+    int copied = 0, kept = 0, unknown = 0, unusable = 0;
+    try {
+        db.begin();
+        for (const Picture &p : std::as_const(pictures)) {
+            const QString mime = p.image.startsWith("\xFF\xD8\xFF") ? QStringLiteral("image/jpeg")
+                               : p.image.startsWith("\x89PNG\r\n\x1A\n") ? QStringLiteral("image/png") : QString();
+            if (mime.isEmpty() || p.image.size() > 8 * 1024 * 1024) { ++unusable; continue; }
+            const QVariant id = db.scalar(QStringLiteral("SELECT component_id FROM components WHERE material_code = ?"), {p.partNo});
+            if (!id.isValid() || id.isNull()) { ++unknown; continue; }
+            if (!replace && db.scalar(QStringLiteral("SELECT 1 FROM component_images WHERE component_id = ?"), {id}).isValid()) { ++kept; continue; }
+            db.exec(QStringLiteral("INSERT INTO component_images (component_id, image, mime) VALUES (?, ?, ?)"
+                                   " ON CONFLICT (component_id) DO UPDATE SET image = EXCLUDED.image, mime = EXCLUDED.mime, updated_at = now()"), {id, p.image, mime});
+            ++copied;
+        }
+        if (copied > 0)
+            db.exec(QStringLiteral("INSERT INTO audit_logs (action, entity_type, entity_id, remarks) VALUES ('IMPORT_INVENTORY_IMAGES', 'component_image', 'inventory', ?)"),
+                    {QStringLiteral("%1 part pictures copied from Dhaksha_Inventory").arg(copied)});
+        db.commit();
+    } catch (const ApiError &e) {
+        db.rollback();
+        out << "Copy failed, nothing was changed: " << e.message << Qt::endl;
+        return false;
+    }
+    out << copied << " pictures copied to the CRM materials";
+    if (kept) out << ", " << kept << " materials kept the picture they already had";
+    if (unknown) out << ", " << unknown << " belong to part numbers that are not CRM materials (load the price list first)";
+    if (unusable) out << ", " << unusable << " are not JPEG or PNG";
+    out << "." << Qt::endl;
+    return true;
+}

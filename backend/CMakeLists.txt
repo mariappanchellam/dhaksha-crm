@@ -25,6 +25,7 @@ qt_add_executable(dhaksha_crm_server
     server/RoutesMasters.cpp
     server/PriceImport.cpp server/PriceImport.h
     server/MastersImport.cpp server/MastersImport.h
+    server/PartArt.cpp server/PartArt.h
     server/XlsxReader.cpp server/XlsxReader.h
     third_party/miniz/miniz.c
     server/RoutesCrash.cpp

@@ -2,8 +2,10 @@
 #include "ApiServer.h"
 #include "PriceImport.h"
 #include "MastersImport.h"
+#include "PartArt.h"
 
 #include <QHttpServerRequest>
+#include <QSqlQuery>
 #include <cmath>
 #include <QDate>
 
@@ -223,7 +225,8 @@ void ApiServer::registerMasterRoutes()
         return api(r, [](Ctx &c) {
             const QVariant search = jsonBind(c.q("search")), model = jsonBind(c.q("modelCode"));
             return QJsonObject{{"components", c.db.rows(QStringLiteral(
-                "SELECT co.* FROM components co WHERE (?::text IS NULL OR co.material_code ILIKE '%' || ?::text || '%'"
+                "SELECT co.*, coalesce((SELECT extract(epoch FROM ci.updated_at)::bigint FROM component_images ci WHERE ci.component_id = co.component_id), 0) AS image_version"
+                " FROM components co WHERE (?::text IS NULL OR co.material_code ILIKE '%' || ?::text || '%'"
                 "  OR co.description ILIKE '%' || ?::text || '%' OR EXISTS (SELECT 1 FROM component_aliases a"
                 "     WHERE a.component_id = co.component_id AND a.alias ILIKE '%' || ?::text || '%'))"
                 " AND (?::text IS NULL OR EXISTS (SELECT 1 FROM component_models cm WHERE cm.component_id = co.component_id AND cm.model_code = ?::text))"
@@ -251,6 +254,64 @@ void ApiServer::registerMasterRoutes()
     m_http.route("/api/service-activities", Method::Get, [this](const QHttpServerRequest &r) {
         return api(r, [](Ctx &c) {
             return QJsonObject{{"serviceActivities", c.db.rows(QStringLiteral("SELECT * FROM service_activities ORDER BY name"))}};
+        });
+    });
+
+    // The picture of a material: the uploaded photo, or a drawn illustration while there is none.
+    // No sign-in is needed (an image element cannot send one, and a part picture gives nothing away).
+    m_http.route("/api/components/<arg>/image", Method::Get, [this](qint64 id) {
+        QByteArray data;
+        QByteArray mime;
+        try {
+            m_db->begin();
+            QSqlQuery q = m_db->exec(QStringLiteral("SELECT ci.image, ci.mime, co.material_code, co.description FROM components co"
+                                                    " LEFT JOIN component_images ci USING (component_id) WHERE co.component_id = ?"), {id});
+            const bool found = q.next();
+            if (found && !q.value(0).isNull()) {
+                data = q.value(0).toByteArray();
+                mime = q.value(1).toString().toLatin1();
+            } else if (found) {
+                data = partPlaceholderSvg(q.value(3).toString(), q.value(2).toString());
+                mime = "image/svg+xml";
+            }
+            q.finish();
+            m_db->commit();
+        } catch (const ApiError &) {
+            m_db->rollback();
+        }
+        if (data.isEmpty())
+            return QHttpServerResponse(QJsonObject{{"error", "Not found"}}, QHttpServerResponse::StatusCode::NotFound);
+        QHttpServerResponse response(mime, data);
+        QHttpHeaders headers = response.headers();
+        headers.append("Cache-Control", "public, max-age=604800");   // the address carries the picture's version
+        headers.append("X-Content-Type-Options", "nosniff");
+        response.setHeaders(std::move(headers));
+        return response;
+    });
+    m_http.route("/api/components/<arg>/image", Method::Post, [this](qint64 id, const QHttpServerRequest &r) {
+        return api(r, [id](Ctx &c) {
+            c.need("master.manage");
+            found(c.db.row(QStringLiteral("SELECT component_id FROM components WHERE component_id = ?"), {id}), QStringLiteral("Component"));
+            const QByteArray image = QByteArray::fromBase64(c.str("image").toLatin1());
+            // the kind of picture is read from its first bytes, not taken on trust
+            const QString mime = image.startsWith("\xFF\xD8\xFF") ? QStringLiteral("image/jpeg")
+                               : image.startsWith("\x89PNG\r\n\x1A\n") ? QStringLiteral("image/png") : QString();
+            if (mime.isEmpty())
+                fail(400, QStringLiteral("Choose a picture in JPEG or PNG format."));
+            if (image.size() > 2 * 1024 * 1024)
+                fail(413, QStringLiteral("The picture is larger than 2 MB. Choose a smaller one."));
+            c.db.exec(QStringLiteral("INSERT INTO component_images (component_id, image, mime) VALUES (?, ?, ?)"
+                                     " ON CONFLICT (component_id) DO UPDATE SET image = EXCLUDED.image, mime = EXCLUDED.mime, updated_at = now()"), {id, image, mime});
+            c.audit(QStringLiteral("UPDATE"), QStringLiteral("component_image"), id, {}, QJsonObject{{"mime", mime}, {"bytes", image.size()}});
+            return QJsonObject{{"imageVersion", c.db.scalar(QStringLiteral("SELECT extract(epoch FROM updated_at)::bigint FROM component_images WHERE component_id = ?"), {id}).toLongLong()}};
+        });
+    });
+    m_http.route("/api/components/<arg>/image", Method::Delete, [this](qint64 id, const QHttpServerRequest &r) {
+        return api(r, [id](Ctx &c) {
+            c.need("master.manage");
+            if (c.db.exec(QStringLiteral("DELETE FROM component_images WHERE component_id = ?"), {id}).numRowsAffected() > 0)
+                c.audit(QStringLiteral("DELETE"), QStringLiteral("component_image"), id);
+            return QJsonObject{{"imageVersion", 0}};
         });
     });
 
@@ -351,7 +412,8 @@ void ApiServer::registerMasterRoutes()
                 listId = c.db.scalar(QStringLiteral(
                     "SELECT price_list_id FROM price_lists WHERE status = 'APPROVED' AND effective_from <= current_date"
                     " AND (effective_to IS NULL OR effective_to >= current_date) ORDER BY effective_from DESC, price_list_id DESC LIMIT 1")).toLongLong();
-            QString cols = QStringLiteral("co.component_id, co.material_code, co.description, co.hsn_code, co.uom, cp.gst_rate, cp.customer_price_incl_gst");
+            QString cols = QStringLiteral("co.component_id, co.material_code, co.description, co.hsn_code, co.uom, cp.gst_rate, cp.customer_price_incl_gst,"
+                                           " coalesce((SELECT extract(epoch FROM ci.updated_at)::bigint FROM component_images ci WHERE ci.component_id = co.component_id), 0) AS image_version");
             if (!c.user.isCustomer())
                 cols += QStringLiteral(", cp.customer_basic_price, cp.mrp_excl_gst, cp.activity_id, sa.name AS activity_name, sa.std_hours");
             if (c.can("price.view_dealer"))

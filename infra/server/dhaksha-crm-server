@@ -4,6 +4,9 @@
 #   sudo dhaksha-crm-server setup-code   show the one-time code for creating the first super admin
 #   dhaksha-crm-server status            is it running, on which port
 #   sudo dhaksha-crm-server logs         the latest messages of the service
+#   sudo dhaksha-crm-server import-inventory-images [file]
+#                                        copy the part photos uploaded in Dhaksha Inventory to the CRM materials with
+#                                        the same material code (default file: /var/lib/dhaksha-inventory/dhaksha_inventory.db)
 set -euo pipefail
 APP=/opt/dhaksha-crm-server
 PORT=8470; ADDRESS=0.0.0.0; DB_NAME=crm; DB_USER=dhakshacrm
@@ -30,9 +33,10 @@ setup)
         as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/schema.sql" >/dev/null
         echo "Tables loaded."
     fi
-    # roles and permissions: loaded every time; adds what a newer version brings, takes nothing away
+    # what a newer version brings: loaded every time; adds what is missing, takes nothing away
+    as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/updates.sql" >/dev/null
     as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/seed_roles.sql" >/dev/null
-    echo "Roles and permissions up to date."
+    echo "Database, roles and permissions up to date."
     as_postgres psql -X -q -v ON_ERROR_STOP=1 -v api_role="$DB_USER" -d "$DB_NAME" -f "$APP/database/api_role.sql" >/dev/null
     if [ -d /run/systemd/system ]; then
         systemctl enable -q dhaksha-crm-server
@@ -49,8 +53,22 @@ apply-roles)
     # run by the package on an update: brings the roles and permissions of the new version into an existing database
     need_root
     if [ "$(sql "$DB_NAME" "select count(*) from information_schema.tables where table_schema='crm' and table_name='users'" 2>/dev/null || echo 0)" = 1 ]; then
-        as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/seed_roles.sql" >/dev/null && echo "Roles and permissions up to date."
+        as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/updates.sql" >/dev/null \
+            && as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/seed_roles.sql" >/dev/null \
+            && as_postgres psql -X -q -v ON_ERROR_STOP=1 -v api_role="$DB_USER" -d "$DB_NAME" -f "$APP/database/api_role.sql" >/dev/null \
+            && echo "Database, roles and permissions up to date."
     fi
+    ;;
+import-inventory-images)
+    need_root
+    SRC="${2:-/var/lib/dhaksha-inventory/dhaksha_inventory.db}"
+    [ -r "$SRC" ] || { echo "Cannot read $SRC. Give the Dhaksha Inventory database file as the argument."; exit 1; }
+    # the CRM service user may not read Inventory's folder: work on a copy, which is removed afterwards
+    TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+    if command -v sqlite3 >/dev/null; then sqlite3 "$SRC" ".backup '$TMP/inventory.db'"; else cp "$SRC" "$TMP/inventory.db"; [ -f "$SRC-wal" ] && cp "$SRC-wal" "$TMP/inventory.db-wal"; fi
+    chown -R "$DB_USER" "$TMP"
+    ( cd / && runuser -u "$DB_USER" -- env LC_ALL=C.UTF-8 "$APP/dhaksha_crm_server" --db-host "${DB_HOST:-/var/run/postgresql}" --db-port "${DB_PORT:-5432}" \
+        --db-name "$DB_NAME" --db-user "$DB_USER" --import-inventory-images "$TMP/inventory.db" ${3:+--replace-images} )
     ;;
 setup-code)
     need_root

@@ -11,6 +11,7 @@ PageBase {
     readonly property bool reports: Api.can("report.view")
     readonly property bool prices: Api.can("price.view_customer") || Api.can("price.view_dealer")
     property var materials: []
+    property bool pictures: true        // tiles with the picture of each material, or a plain list
     property var stock: ({})          // material code -> free quantity, where this person may see stock
     readonly property var shownMaterials: {
         var out = []
@@ -76,10 +77,63 @@ PageBase {
             text: page.shownMaterials.length + " of " + page.materials.length + " materials"
             color: Theme.muted; font.pixelSize: 12
         }
+        RowLayout {
+            visible: page.materials.length > 0
+            spacing: 6
+            Btn { text: "Pictures"; flat: !page.pictures; highlighted: page.pictures; implicitHeight: 36; onClicked: page.pictures = true }
+            Btn { text: "List"; flat: page.pictures; highlighted: !page.pictures; implicitHeight: 36; onClicked: page.pictures = false }
+        }
+        // ---- pictures: one tile per material, as in Dhaksha Inventory ----
+        GridView {
+            id: materialGrid
+            objectName: "materialGrid"
+            visible: page.materials.length > 0 && page.pictures
+            Layout.fillWidth: true
+            implicitHeight: Math.min(contentHeight, 560)
+            clip: true
+            readonly property int columns: Math.max(2, Math.floor(width / 170))
+            cellWidth: Math.floor(width / columns)
+            cellHeight: cellWidth + 74
+            model: page.shownMaterials
+            cacheBuffer: 600
+            ScrollBar.vertical: ScrollBar {}
+            delegate: Item {
+                id: tile
+                required property var modelData
+                width: materialGrid.cellWidth
+                height: materialGrid.cellHeight
+                Rectangle {
+                    anchors.fill: parent; anchors.margins: 5
+                    radius: 10; color: "white"; border.color: Theme.line
+                    clip: true
+                    Rectangle {
+                        id: frame
+                        x: 6; y: 6; width: parent.width - 12; height: width
+                        radius: 8; color: "#E9E5DA"; clip: true
+                        Image {
+                            anchors.fill: parent
+                            source: Api.serverUrl + "/api/components/" + tile.modelData.componentId + "/image?v=" + (tile.modelData.imageVersion || 0)
+                            asynchronous: true
+                            fillMode: Image.PreserveAspectCrop
+                            sourceSize.width: 320
+                            opacity: status === Image.Ready ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 250 } }
+                        }
+                    }
+                    Column {
+                        anchors { left: parent.left; right: parent.right; top: frame.bottom; margins: 8; topMargin: 6 }
+                        spacing: 1
+                        Text { width: parent.width; text: tile.modelData.materialCode || ""; color: Theme.muted; font.pixelSize: 11; elide: Text.ElideRight }
+                        Text { width: parent.width; text: tile.modelData.description || ""; color: Theme.navy; font.pixelSize: 12; font.bold: true; elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.Wrap; height: 30 }
+                        Text { width: parent.width; text: Theme.money(tile.modelData.customerPriceInclGst); color: Theme.text; font.pixelSize: 14; font.bold: true }
+                    }
+                }
+            }
+        }
         ListView {
             id: materialList
             objectName: "materialList"
-            visible: page.materials.length > 0
+            visible: page.materials.length > 0 && !page.pictures
             Layout.fillWidth: true
             implicitHeight: Math.min(contentHeight, 380)
             clip: true

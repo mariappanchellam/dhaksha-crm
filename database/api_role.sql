@@ -13,7 +13,7 @@ GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA crm TO :"api_role";
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA crm TO :"api_role";
 
 -- Rows the API may delete: expired sessions, role assignments, lines of a DRAFT document.
-GRANT DELETE ON crm.refresh_tokens, crm.user_roles,
+GRANT DELETE ON crm.refresh_tokens, crm.user_roles, crm.component_images,
                 crm.invoice_components, crm.invoice_service_charges, crm.invoice_allowances,
                 crm.inspection_findings, crm.parts_request_lines TO :"api_role";
 

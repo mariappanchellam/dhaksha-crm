@@ -6,11 +6,11 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
 
 | Path | What it holds |
 |---|---|
-| `openapi.yaml` | The API contract: 89 operations, each with the permission it needs |
+| `openapi.yaml` | The API contract: 92 operations, each with the permission it needs |
 | `server/` | `dhaksha_crm_server`: sign-in, users, masters, crash, inventory, invoice, payments, SLA job |
 | `shared/`, `third_party/monocypher/` | Crypto copied unchanged from Dhaksha_Inventory, so existing accounts keep working |
 | `tools/keytool.cpp` | `crm_keytool`: command-line stand-in for the client side of the login (tests, first admin) |
-| `tests/e2e.py` | End-to-end test against a real PostgreSQL (362 checks) |
+| `tests/e2e.py` | End-to-end test against a real PostgreSQL (377 checks) |
 
 ## What is built
 
@@ -29,6 +29,9 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
   it would load, and with `load` creates the materials and a draft price list, which applies after approval.
 - **Masters from Excel**: `POST /api/masters/import` reads the *CRM Basic Details* workbook (drone models, service
   partners with their SAP codes, drones with their customers, engineers), says what it would add, and with `load` adds it.
+- **Pictures of materials**: `GET /api/components/{id}/image` gives the uploaded photo or a drawn illustration (no
+  sign-in, so an image element can load it); upload and removal need `master.manage`.
+  `--import-inventory-images <file>` copies the photos of a Dhaksha_Inventory database by material code.
 - **Prices by role**: customers get the customer price incl. GST only, technicians customer prices
   only, dealer price and margin need `price.view_dealer`, Dhaksha's cost is for Chennai only.
 - **Crash flow**: report (customer, dealer or Chennai) with offline-safe `clientRef`, duplicate check,
@@ -69,6 +72,9 @@ psql -d crm -v ON_ERROR_STOP=1 -f database/seed_roles.sql
 psql -d crm -c "CREATE ROLE crm_api LOGIN"          # set its password outside the repository
 psql -d crm -v ON_ERROR_STOP=1 -v api_role=crm_api -f database/api_role.sql
 ```
+
+A database made by an earlier version is brought up to date with `database/updates.sql`, then `seed_roles.sql` and
+`api_role.sql` again; all three can be loaded any number of times.
 
 `api_role.sql` grants the API its rights. The API role must not own the tables: PostgreSQL skips
 row-level security for a table's owner.

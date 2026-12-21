@@ -13,3 +13,8 @@
 // Users without a line in the map are listed and skipped: nobody is given access by guesswork.
 // Each user keeps the same public key, so the same user name and password still sign in.
 bool importInventoryUsers(Db &db, const QString &sqliteFile, const QString &mapFile, QTextStream &out);
+
+// Copies the part pictures uploaded in Dhaksha_Inventory to the CRM materials with the same
+// material code (Inventory "part number"). A material that already has a picture keeps it unless
+// replace is true. Parts whose code is not a CRM material are counted and left out.
+bool importInventoryImages(Db &db, const QString &sqliteFile, bool replace, QTextStream &out);

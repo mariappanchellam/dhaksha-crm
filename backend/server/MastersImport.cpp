@@ -53,7 +53,7 @@ const XlsxSheet *find(const QList<XlsxSheet> &sheets, const char *name)
 
 // One part of the answer: what a sheet holds.
 struct Part {
-    int found = 0, added = 0, known = 0;
+    int found = 0, added = 0, known = 0, changed = 0;   // known = already there and the same; changed = already there, updated from the file
     QJsonArray skipped;
     void skip(int row, const QString &what, const QString &reason)
     {
@@ -62,7 +62,7 @@ struct Part {
         ++skippedCount;
     }
     int skippedCount = 0;
-    QJsonObject json() const { return {{"found", found}, {"new", added}, {"known", known}, {"skipped", skippedCount}, {"skippedRows", skipped}}; }
+    QJsonObject json() const { return {{"found", found}, {"new", added}, {"known", known}, {"changed", changed}, {"skipped", skippedCount}, {"skippedRows", skipped}}; }
 };
 
 QString customerType(const QString &text)
@@ -172,11 +172,16 @@ QJsonObject importMasters(Ctx &c)
             if (!col.contains(QLatin1String(needed)))
                 fail(400, QStringLiteral("The sheet 'Model Details' needs the column '%1'.").arg(QLatin1String(needed)));
         QHash<QString, qint64> customerByName;
-        for (const QJsonValue &v : c.db.rows(QStringLiteral("SELECT customer_id, name FROM customers")))
+        QHash<QString, QString> customerTypeByName;      // as stored, to see what a newer file changes
+        for (const QJsonValue &v : c.db.rows(QStringLiteral("SELECT customer_id, name, customer_type::text AS customer_type FROM customers"))) {
             customerByName.insert(key(v.toObject().value(QLatin1String("name")).toString()), v.toObject().value(QLatin1String("customerId")).toInteger());
+            customerTypeByName.insert(key(v.toObject().value(QLatin1String("name")).toString()), v.toObject().value(QLatin1String("customerType")).toString());
+        }
         const int customersBefore = int(customerByName.size());
         QSet<QString> serials, uins;
-        for (const QJsonValue &v : c.db.rows(QStringLiteral("SELECT serial_no, uin FROM drones"))) {
+        QHash<QString, QJsonObject> droneBySerial;        // as stored
+        for (const QJsonValue &v : c.db.rows(QStringLiteral("SELECT drone_id, serial_no, uin, model_code, customer_id, sale_invoice_date, warranty_years, warranty_expiry FROM drones"))) {
+            droneBySerial.insert(v.toObject().value(QLatin1String("serialNo")).toString().toUpper(), v.toObject());
             serials.insert(v.toObject().value(QLatin1String("serialNo")).toString().toUpper());
             if (!v.toObject().value(QLatin1String("uin")).toString().isEmpty())
                 uins.insert(v.toObject().value(QLatin1String("uin")).toString().toUpper());
@@ -204,13 +209,49 @@ QJsonObject importMasters(Ctx &c)
                               {id, QStringLiteral("CUST-%1").arg(id, 4, 10, QLatin1Char('0')), customerType(at(row, "customer")), customer});
                 }
                 customerByName.insert(key(customer), id);
+                customerTypeByName.insert(key(customer), customerType(at(row, "customer")));
             }
-            if (serials.contains(serial.toUpper())) { ++drones.known; continue; }
+            // a newer file may say another kind of customer; applied only for a row that is used
+            const bool freshCustomer = customerTypeByName.value(key(customer)) == customerType(at(row, "customer")) || at(row, "customer").isEmpty()
+                                       || customerType(at(row, "customer")) == QLatin1String("OTHER");
+            auto applyCustomerKind = [&] {
+                if (freshCustomer)
+                    return;
+                ++customers.changed;
+                customerTypeByName.insert(key(customer), customerType(at(row, "customer")));
+                if (load)
+                    c.db.exec(QStringLiteral("UPDATE customers SET customer_type = ?::crm.customer_type WHERE customer_id = ?"), {customerType(at(row, "customer")), customerByName.value(key(customer))});
+            };
+            if (serials.contains(serial.toUpper())) {
+                // already in the CRM: a newer file updates model, customer, invoice date and warranty where it says something else
+                applyCustomerKind();
+                const QJsonObject old = droneBySerial.value(serial.toUpper());
+                const QDate newInvoice = date(at(row, "invoice date")), newExpiry = date(at(row, "warranty expiry"));
+                bool yOk = false;
+                const double newYears = at(row, "warranty years").toDouble(&yOk);
+                const qint64 newCustomer = customerByName.value(key(customer));
+                const bool differs = old.value(QLatin1String("modelCode")).toString() != model
+                    || (load ? old.value(QLatin1String("customerId")).toInteger() != newCustomer : (newCustomer == 0 || old.value(QLatin1String("customerId")).toInteger() != newCustomer))
+                    || (newInvoice.isValid() && old.value(QLatin1String("saleInvoiceDate")).toString().left(10) != newInvoice.toString(Qt::ISODate))
+                    || (newExpiry.isValid() && old.value(QLatin1String("warrantyExpiry")).toString().left(10) != newExpiry.toString(Qt::ISODate))
+                    || (yOk && newYears > 0 && newYears <= 20 && old.value(QLatin1String("warrantyYears")).toVariant().toDouble() != newYears);
+                if (!differs) { ++drones.known; continue; }
+                ++drones.changed;
+                if (!modelCodes.contains(model))
+                    addModel(model, QString(), QStringLiteral("Agri"));
+                if (load)
+                    c.db.exec(QStringLiteral("UPDATE drones SET model_code = ?, customer_id = ?, sale_invoice_date = coalesce(?, sale_invoice_date),"
+                                             " warranty_expiry = coalesce(?, warranty_expiry), warranty_years = coalesce(?, warranty_years) WHERE drone_id = ?"),
+                              {model, newCustomer, newInvoice.isValid() ? QVariant(newInvoice) : QVariant(), newExpiry.isValid() ? QVariant(newExpiry) : QVariant(),
+                               (yOk && newYears > 0 && newYears <= 20) ? QVariant(newYears) : QVariant(), old.value(QLatin1String("droneId")).toInteger()});
+                continue;
+            }
             if (uin.compare(serial, Qt::CaseInsensitive) == 0)
                 uin.clear();                             // the sheet repeats the serial where the UIN is not known
             if (!uin.isEmpty() && uins.contains(uin.toUpper())) { drones.skip(r + 1, serial, QStringLiteral("UIN %1 is already used by another drone").arg(uin)); continue; }
             const QDate invoice = date(at(row, "invoice date")), expiry = date(at(row, "warranty expiry"));
             if (!at(row, "invoice date").isEmpty() && !invoice.isValid()) { drones.skip(r + 1, serial, QStringLiteral("the invoice date cannot be read")); continue; }
+            applyCustomerKind();
             bool yearsOk = false;
             double years = at(row, "warranty years").toDouble(&yearsOk);
             if (!yearsOk || years <= 0 || years > 20)

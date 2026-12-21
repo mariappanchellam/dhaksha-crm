@@ -68,8 +68,18 @@ sudo systemctl restart dhaksha-crm-server
 sudo -u postgres pg_dump -Fc crm > crm-$(date +%F).dump     # backup; copy it off the machine
 ```
 
+Part photos from Dhaksha Inventory on the same machine (after the price list is loaded, so the materials exist):
+
+```bash
+sudo dhaksha-crm-server import-inventory-images          # reads /var/lib/dhaksha-inventory/dhaksha_inventory.db
+```
+
+It copies each uploaded photo to the CRM material with the same material code, leaves Inventory untouched, and says
+how many were copied. Materials that already have a photo keep it.
+
 An update is `sudo apt install -o Dpkg::Options::=--force-confold ./dhaksha-crm-server_<new version>_amd64.deb`
-(the option keeps your settings file, for example a changed port, without asking). The database is kept. Removing the package
+(the option keeps your settings file, for example a changed port, without asking). The database is kept; what a newer
+version needs in it (`database/updates.sql`, roles and permissions) is applied by the update itself. Removing the package
 (`sudo apt remove dhaksha-crm-server`) stops the service and keeps the database.
 
 ## HTTPS: before real use

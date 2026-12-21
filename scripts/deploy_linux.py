@@ -13,7 +13,8 @@ import glob, os, shutil, subprocess, sys
 exe, kit, out = sys.argv[1], os.path.realpath(sys.argv[2]), sys.argv[3]
 PLUGIN_DIRS = ["platforms/libqxcb.so", "platforms/libqwayland.so", "platforms/libqoffscreen.so", "xcbglintegrations",
                "wayland-shell-integration", "wayland-decoration-client", "wayland-graphics-integration-client",
-               "tls/libqopensslbackend.so", "platforminputcontexts", "platformthemes/libqxdgdesktopportal.so"]
+               "tls/libqopensslbackend.so", "platforminputcontexts", "platformthemes/libqxdgdesktopportal.so",
+               "imageformats/libqsvg.so", "imageformats/libqjpeg.so"]   # pictures of materials
 QML_DIRS = ["QtCore", "QtQml", "QtQuick/Controls/Material", "QtQuick/Controls/Basic", "QtQuick/Controls/impl", "QtQuick/Layouts", "QtQuick/Templates", "QtQuick/Window"]
 QML_FILES = ["QtQuick/qmldir", "QtQuick/libqtquick2plugin.so", "QtQuick/plugins.qmltypes", "QtQuick/Controls/qmldir", "QtQuick/Controls/libqtquickcontrols2plugin.so", "QtQuick/Controls/plugins.qmltypes"]
 # Taken along although they are not Qt's: helper libraries that many desktops do not install.

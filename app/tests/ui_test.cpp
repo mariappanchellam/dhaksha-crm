@@ -467,9 +467,25 @@ int main(int argc, char *argv[])
                 if (d.toMap().value("legalName").toString() == QLatin1String("Sample Drone Works") && d.toMap().value("sapCodes").toList().size() == 2)
                     partner = true;
             check(partner, "masters: a partner with two SP codes is one dealer with both codes");
+            // a photo for a material: saved under Masters, Components; the dashboard tile then shows it
+            page()->setProperty("chip", "components");
+            settle();
+            const QVariantList components = page()->property("shown").toList();
+            const QVariant firstComponent = components.isEmpty() ? QVariant() : components.first().toMap().value("componentId");
+            QMetaObject::invokeMethod(page(), "setPicture", Q_ARG(QVariant, firstComponent),
+                                      Q_ARG(QVariant, QStringLiteral("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")));
+            settle();
+            bool hasPhoto = false;
+            waitFor([&] {
+                for (const QVariant &c : page()->property("shown").toList())
+                    if (c.toMap().value("componentId") == firstComponent && c.toMap().value("imageVersion").toLongLong() > 0)
+                        hasPhoto = true;
+                return hasPhoto;
+            }, 15000);
+            check(hasPhoto, "masters: a photo is saved for a material");
             QMetaObject::invokeMethod(current(), "show", Q_ARG(QVariant, QStringLiteral("DashboardPage")));
             settle();
-            check(waitFor([&] { return page()->property("materials").toList().size() > 0; }, 15000), "masters: the administrator sees the materials and prices on the dashboard");
+            check(waitFor([&] { return page()->property("materials").toList().size() > 0; }, 15000), "masters: the administrator sees the materials with their pictures and prices on the dashboard");
         }
         check(g_problems.size() == before, "walk: no warnings");
         signOut();

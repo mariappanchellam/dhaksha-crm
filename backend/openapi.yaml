@@ -1082,6 +1082,72 @@ paths:
           $ref: '#/components/responses/Error'
       security:
       - session: []
+  /api/components/{id}/image:
+    get:
+      tags:
+      - Masters
+      summary: Picture of a material
+      description: The uploaded photo (JPEG or PNG), or a drawn SVG illustration while there is none. No sign-in needed.
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/*:
+              schema: {type: string, format: binary}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+      - Masters
+      summary: Set the photo of a material
+      description: 'JPEG or PNG, at most 2 MB, as base64 in image.
+
+
+        Needs: master.manage.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                image: {type: string, description: The picture, base64}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    delete:
+      tags:
+      - Masters
+      summary: Remove the photo of a material
+      description: 'The drawn illustration is shown again.
+
+
+        Needs: master.manage.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
   /api/masters/import:
     post:
       tags:
