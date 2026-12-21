@@ -1082,6 +1082,44 @@ paths:
           $ref: '#/components/responses/Error'
       security:
       - session: []
+  /api/masters/import:
+    post:
+      tags:
+      - Masters
+      summary: Read or load the masters from the CRM Basic Details workbook
+      description: 'Reads the workbook (.xlsx as base64 in xlsx): sheets Model Types, SP Name, Model Details, Engineer Master.
+        Answers per kind how many records are new, already known or left out and why. With load true it adds the new
+        records. Records already in the CRM are not changed.
+
+
+        Needs: master.manage.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                xlsx: {type: string, description: The workbook, base64}
+                fileName: {type: string}
+                load: {type: boolean, description: false or absent only looks}
+      responses:
+        '200':
+          description: What the file holds (nothing changed)
+          content:
+            application/json:
+              schema:
+                type: object
+        '201':
+          description: Loaded
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
   /api/price-lists/import:
     post:
       tags:

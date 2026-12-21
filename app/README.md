@@ -21,11 +21,17 @@ Every list screen and the dashboard's materials list have an **Export** button: 
 saved as a CSV file that Excel opens (a download in the browser, the Downloads folder on a computer, the app's
 own Download folder on Android). It holds only what the server sent to that person.
 
-**Price list from Excel.** An inventory manager (permission `price.manage`) opens *Masters, Price lists, Load Excel*,
+**Price list from Excel.** An administrator or inventory manager (permission `price.manage`) opens *Masters, Price lists, Load Excel*,
 chooses the price list workbook (`.xlsx`, or its CSV export), sees how many materials it holds and which rows are left
 out and why, loads it as a draft and approves it. The workbook is the one also loaded into Dhaksha Inventory: columns
 *Material*, *Material Description*, *Dealer Price (DP)*, *GST Rate*, *Dealer margin (DM)* or *Customer Basic price*,
 and optionally *HSN*, *MRP*, *Activity Reference*, *hours*. `app/tests/sample_price_list.xlsx` is a made-up example.
+
+**Masters from Excel.** An administrator (permission `master.manage`) opens *Masters, Load Excel* and chooses the
+*CRM Basic Details* workbook: sheets *Model Types*, *SP Name* (service partners become dealers, with all their SAP
+codes), *Model Details* (drones and their customers) and *Engineer Master*. The dialog counts what is new, what is
+already known and what is left out and why. Nothing already in the CRM is changed.
+`app/tests/sample_basic_details.xlsx` is a made-up example.
 
 ## Sign-in and what is kept on the device
 

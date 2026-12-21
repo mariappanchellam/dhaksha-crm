@@ -128,8 +128,36 @@ ListPage {
         interval: 350
         onTriggered: if (page.loadedList) page.tapped(page.loadedList)
     }
+    // ---- drones, customers, service partners, engineers from the "CRM Basic Details" workbook ----
+    function chooseMastersFile() {
+        Api.pickFile("Basic Details workbook (*.xlsx)", function(name, base64) { page.lookAtMastersFile(name, base64) })
+    }
+    function mastersLine(label, part) {
+        if (!part || (part.found === 0 && part["new"] === 0 && part.skipped === 0)) return ""
+        var text = label + ": " + part["new"] + " new"
+        if (part.known > 0) text += ", " + part.known + " already known"
+        if (part.skipped > 0) {
+            text += ", " + part.skipped + " left out"
+            if (part.skippedRows.length) text += " (row " + part.skippedRows[0].row + ": " + part.skippedRows[0].reason + (part.skipped > 1 ? "; ..." : "") + ")"
+        }
+        return text
+    }
+    function lookAtMastersFile(name, base64) {
+        act("POST", "/api/masters/import", { xlsx: base64, fileName: name }, function(look) {
+            var lines = [mastersLine("Service partners (dealers)", look.dealers), mastersLine("SAP codes", look.sapCodes), mastersLine("Customers", look.customers),
+                         mastersLine("Drones", look.drones), mastersLine("Engineers", look.engineers), mastersLine("Drone models", look.models)].filter(function(l) { return l !== "" })
+            var total = look.dealers["new"] + look.sapCodes["new"] + look.customers["new"] + look.drones["new"] + look.engineers["new"] + look.models["new"]
+            if (total === 0) { Theme.notify("Nothing new in this file. " + lines.join(". ")); return }
+            lines.push("What is already in the CRM is not changed.")
+            form.show({ title: "Load “" + name + "”?", text: lines.join("\n"), okText: "Load", fields: [],
+                onOk: function() {
+                    act("POST", "/api/masters/import", { xlsx: base64, fileName: name, load: true }, function() { page.all = ({}); page.load() }, total + " records loaded.")
+                } })
+        })
+    }
     actions: [
         Btn { objectName: "loadPriceList"; visible: Api.can("price.manage") && page.chip === "priceLists"; text: "Load Excel"; highlighted: true; onClicked: page.choosePriceFile() },
+        Btn { objectName: "loadMasters"; visible: Api.can("master.manage") && page.chip !== "priceLists"; text: "Load Excel"; flat: true; onClicked: page.chooseMastersFile() },
         Btn { visible: Api.can("master.manage") && page.chip !== "priceLists"; text: "Add"; highlighted: true; onClicked: page.add() }
     ]
     delegate: Card {

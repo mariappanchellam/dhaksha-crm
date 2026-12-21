@@ -6,11 +6,11 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
 
 | Path | What it holds |
 |---|---|
-| `openapi.yaml` | The API contract: 88 operations, each with the permission it needs |
+| `openapi.yaml` | The API contract: 89 operations, each with the permission it needs |
 | `server/` | `dhaksha_crm_server`: sign-in, users, masters, crash, inventory, invoice, payments, SLA job |
 | `shared/`, `third_party/monocypher/` | Crypto copied unchanged from Dhaksha_Inventory, so existing accounts keep working |
 | `tools/keytool.cpp` | `crm_keytool`: command-line stand-in for the client side of the login (tests, first admin) |
-| `tests/e2e.py` | End-to-end test against a real PostgreSQL (340 checks) |
+| `tests/e2e.py` | End-to-end test against a real PostgreSQL (362 checks) |
 
 ## What is built
 
@@ -27,6 +27,8 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
   computed), models, components, warehouses, engineers, price lists (draft, approve).
 - **Price list from Excel**: `POST /api/price-lists/import` reads the price list workbook (.xlsx, or CSV), says what
   it would load, and with `load` creates the materials and a draft price list, which applies after approval.
+- **Masters from Excel**: `POST /api/masters/import` reads the *CRM Basic Details* workbook (drone models, service
+  partners with their SAP codes, drones with their customers, engineers), says what it would add, and with `load` adds it.
 - **Prices by role**: customers get the customer price incl. GST only, technicians customer prices
   only, dealer price and margin need `price.view_dealer`, Dhaksha's cost is for Chennai only.
 - **Crash flow**: report (customer, dealer or Chennai) with offline-safe `clientRef`, duplicate check,
@@ -119,6 +121,10 @@ and walks a crash from report to full payment, with made-up data only.
 These follow the Phase 1 design but were not spelled out in it. All were confirmed on 18 Dec 2026
 ("keep as built"). No account list was given, so no accounts are carried over from Dhaksha_Inventory
 for now; the import command stays available.
+
+Decided on 21 Dec 2026 (Maris): the super admin also has `price.view_dealer` and `price.manage`, so the first
+administrator sees prices and loads and approves the price list. `database/seed_roles.sql` can be loaded again to bring
+this into an existing database (the server package does it on update).
 
 1. **Sessions** are stored in `refresh_tokens` (hash, 12 hours). Token rotation comes with the Android app.
 2. **`database/api_role.sql`** is new; `schema.sql` is unchanged.

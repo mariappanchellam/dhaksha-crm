@@ -38,6 +38,8 @@ for name, result, what in steps:
             if what == marker:
                 title = t
                 break
+    elif what.startswith("masters:"):
+        title = "Administrator loads drones, customers, service partners and engineers from Excel"
     elif what.startswith("price list:"):
         title = "Inventory manager loads the Excel price list, approves it, and the dashboard shows it"
     elif what.startswith(("offline", "back online")):
@@ -54,7 +56,7 @@ for name, result, what in steps:
 def rank(case):
     t = case[0]
     order = ["Customer reports", "Chennai acknowledges", "Technician inspects", "Chennai approves", "Technician repairs", "Dealer accounts completes",
-             "Service manager verifies", "Finance approves", "Customer sees", "Inventory manager loads", "Phone or desktop app"]
+             "Service manager verifies", "Finance approves", "Customer sees", "Inventory manager loads", "Administrator loads", "Phone or desktop app"]
     for i, start in enumerate(order):
         if t.startswith(start):
             return i

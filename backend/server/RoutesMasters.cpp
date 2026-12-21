@@ -1,6 +1,7 @@
 // Master data: dealers, customers, drones, models, components, prices, warehouses, engineers.
 #include "ApiServer.h"
 #include "PriceImport.h"
+#include "MastersImport.h"
 
 #include <QHttpServerRequest>
 #include <cmath>
@@ -251,6 +252,11 @@ void ApiServer::registerMasterRoutes()
         return api(r, [](Ctx &c) {
             return QJsonObject{{"serviceActivities", c.db.rows(QStringLiteral("SELECT * FROM service_activities ORDER BY name"))}};
         });
+    });
+
+    // Drones, customers, service partners and engineers from the "CRM Basic Details" workbook.
+    m_http.route("/api/masters/import", Method::Post, [this](const QHttpServerRequest &r) {
+        return api(r, [](Ctx &c) { return importMasters(c); });
     });
 
     // --- price lists -----------------------------------------------------------

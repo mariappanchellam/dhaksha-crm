@@ -12,6 +12,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QFile>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -88,6 +89,7 @@ int main(int argc, char *argv[])
                        {"shots", "Folder for screenshots", "dir"}, {"frames", "Folder for one picture per check (for the test videos)", "dir"}, {"size", "Window size, e.g. 412x892", "wxh", "412x892"},
                        {"stop-cmd", "Shell command that stops the server (offline check)", "cmd"}, {"start-cmd", "Shell command that starts it again", "cmd"},
                        {"walk", "Walk one crash from report to full payment through the screens, with this drone serial number", "serial"},
+                       {"masters-file", "Basic Details workbook (.xlsx) for the masters load in the walk", "file"},
                        {"offline-user", "User for the offline check", "name"}, {"offline-serial", "Drone serial number for the offline crash report", "serial"}});
     parser.process(app);
     const QString shots = parser.value("shots");
@@ -440,6 +442,35 @@ int main(int argc, char *argv[])
             return onDashboard;
         }, 15000);
         check(onDashboard, "price list: the dashboard lists the loaded materials with the customer price of the workbook");
+
+        // the administrator loads drones, customers, service partners and engineers from the Basic Details workbook,
+        // and (Maris, 21 Dec 2026) sees the prices without being an inventory manager
+        if (parser.isSet("masters-file")) {
+            QFile workbook(parser.value("masters-file"));
+            const QString base64 = workbook.open(QIODevice::ReadOnly) ? QString::fromLatin1(workbook.readAll().toBase64()) : QString();
+            check(as("admin") && !base64.isEmpty(), "masters: administrator signs in");
+            QMetaObject::invokeMethod(current(), "show", Q_ARG(QVariant, QStringLiteral("MastersPage")));
+            settle();
+            QMetaObject::invokeMethod(page(), "lookAtMastersFile", Q_ARG(QVariant, QFileInfo(workbook).fileName()), Q_ARG(QVariant, base64));
+            const bool asked = waitFor([&] { return form()->property("opened").toBool(); }, 15000);
+            const QString said = form()->property("spec").toMap().value("text").toString();
+            check(asked && said.contains(QLatin1String("Service partners (dealers): 3 new")) && said.contains(QLatin1String("Drones: 12 new")) && said.contains(QLatin1String("Engineers: 3 new")),
+                  "masters: the workbook is read; the dialog counts partners, customers, drones and engineers");
+            check(fill(), "masters: loaded");
+            page()->setProperty("chip", "drones");
+            settle();
+            check(waitFor([&] { return page()->property("shown").toList().size() >= 12; }, 15000), "masters: the drones of the workbook are listed");
+            page()->setProperty("chip", "dealers");
+            settle();
+            bool partner = false;
+            for (const QVariant &d : page()->property("shown").toList())
+                if (d.toMap().value("legalName").toString() == QLatin1String("Sample Drone Works") && d.toMap().value("sapCodes").toList().size() == 2)
+                    partner = true;
+            check(partner, "masters: a partner with two SP codes is one dealer with both codes");
+            QMetaObject::invokeMethod(current(), "show", Q_ARG(QVariant, QStringLiteral("DashboardPage")));
+            settle();
+            check(waitFor([&] { return page()->property("materials").toList().size() > 0; }, 15000), "masters: the administrator sees the materials and prices on the dashboard");
+        }
         check(g_problems.size() == before, "walk: no warnings");
         signOut();
     }

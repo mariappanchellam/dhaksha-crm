@@ -17,7 +17,7 @@ Raw workbooks, text exports, staging CSVs and reports are kept out of git (see `
 
 | Folder | What it holds | Phase |
 |---|---|---|
-| `docs/` | ER diagram, current and proposed workflows, crash and invoice state machines (Mermaid) | 1 |
+| `docs/` | ER diagram, current and proposed workflows, crash and invoice state machines (Mermaid); `docs/how-to-invoice-and-follow-up.md`: who does what from a crash to a paid invoice | 1 |
 | `database/schema.sql` | Proposed PostgreSQL 16 schema (schema `crm`), with row-level security, append-only ledgers and invoice revisions | 1 |
 | `database/seed_roles.sql` | Proposed roles and permissions | 1 |
 | `database/load_staging.sql` | Loads the import script's staging CSVs into the schema | 1 |

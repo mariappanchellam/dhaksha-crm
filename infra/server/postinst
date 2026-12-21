@@ -6,7 +6,10 @@ fi
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
     # On an update the service is started again; a first install waits for "dhaksha-crm-server setup".
-    if systemctl is-enabled -q dhaksha-crm-server 2>/dev/null; then systemctl restart dhaksha-crm-server || true; fi
+    if systemctl is-enabled -q dhaksha-crm-server 2>/dev/null; then
+        dhaksha-crm-server apply-roles || true
+        systemctl restart dhaksha-crm-server || true
+    fi
 fi
 if [ -z "$2" ]; then
     echo

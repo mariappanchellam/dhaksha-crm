@@ -28,9 +28,11 @@ setup)
         echo "Database $DB_NAME already holds the CRM tables: left as they are."
     else
         as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/schema.sql" >/dev/null
-        as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/seed_roles.sql" >/dev/null
-        echo "Tables, roles and permissions loaded."
+        echo "Tables loaded."
     fi
+    # roles and permissions: loaded every time; adds what a newer version brings, takes nothing away
+    as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/seed_roles.sql" >/dev/null
+    echo "Roles and permissions up to date."
     as_postgres psql -X -q -v ON_ERROR_STOP=1 -v api_role="$DB_USER" -d "$DB_NAME" -f "$APP/database/api_role.sql" >/dev/null
     if [ -d /run/systemd/system ]; then
         systemctl enable -q dhaksha-crm-server
@@ -41,6 +43,13 @@ setup)
         "$0" setup-code
     else
         echo "Database ready. (No systemd here: start the server yourself.)"
+    fi
+    ;;
+apply-roles)
+    # run by the package on an update: brings the roles and permissions of the new version into an existing database
+    need_root
+    if [ "$(sql "$DB_NAME" "select count(*) from information_schema.tables where table_schema='crm' and table_name='users'" 2>/dev/null || echo 0)" = 1 ]; then
+        as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/seed_roles.sql" >/dev/null && echo "Roles and permissions up to date."
     fi
     ;;
 setup-code)

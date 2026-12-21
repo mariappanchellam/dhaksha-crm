@@ -1,0 +1,87 @@
+# How to: from a crash to a paid invoice, and how to follow it up
+
+Written from the screens as they are built. Every step is one person's turn; the crash page and the
+invoice page show a **Next step** card with only the buttons that person may press at that moment.
+
+## Before the first crash (once)
+
+1. **Administrator**: Masters, Load Excel with the *Basic Details* workbook (drones, customers, service
+   partners, engineers), and Masters, Price lists, Load Excel with the *Customer Price* workbook, then Approve.
+2. **Administrator**: Users. Approve each person's account against their key fingerprint and give the role.
+   A dealer needs at least a *Dealer admin*, a *Dealer technician* and a *Dealer accounts* person
+   (one person can hold all three).
+3. **Inventory manager**: Stock. The dealer's store needs the parts before they can be used on a repair
+   (Parts requests, Dispatches, receipt at the dealer).
+
+## The crash (who does what)
+
+| Step | Who | Where | Result |
+|---|---|---|---|
+| 1 | Customer, dealer or Chennai CRM | Report a crash: drone serial or UIN, date and time, what happened | Crash number, status *Reported* |
+| 2 | Chennai CRM manager | Crash page: **Acknowledge**, then **Assign dealer** | *Dealer assigned* |
+| 3 | Dealer technician | Crash page: **Inspection**: findings and the parts needed, then **Send assessment** | *Assessment submitted* |
+| 4 | Chennai CRM or service manager | Crash page: **Approve repair** | *Repair approved* |
+| 5 | Dealer technician | **Start repair**; **Add part** for each part from the dealer's stock; mark each part **Used**; **Repair completed**, **Hand over**, **Send for QC** | *QC pending* |
+
+Adding the first part creates the **draft invoice** for the crash by itself, priced from the approved price list.
+
+## The invoice (dealer accounts)
+
+Open Invoices and the draft of the crash.
+
+1. **SAP code and invoice number**: pick the dealer's SAP vendor code (a dealer can have several) and
+   type the dealer's own invoice number.
+2. **Parts** are already there, one line per part used. They cannot be typed in: they come from the repair.
+3. **Add a service charge**: kind (inspection, repair, labour ...), what was done, amount, GST.
+4. **Add travel, food, stay, other**: kind, quantity (for example kilometres), amount.
+5. Check **Amounts**: the *Claimed* column is what you ask for.
+6. **Submit**. This needs the repair completed and every part marked as used. From now the invoice is
+   **locked** (V1) and the **15-day clock** starts. It never pauses.
+
+If Chennai asks for a change, the dealer makes a **new revision** (V2): the lines are copied, corrected and
+submitted again. Nothing already submitted is overwritten. The clock keeps running from the first submission.
+
+## Verification, approval, payment (Chennai)
+
+| Step | Who | Where | Result |
+|---|---|---|---|
+| 1 | Service manager | Invoice: **Verify** (technical check against the repair); on the crash: **QC passed** | *Verified*; crash *Closed* |
+| 2 | Finance manager | Invoice: **Approve**. Line by line: approve, reduce or reject, with a remark | *Approved*; each category has an approved amount |
+| 3 | Finance manager | Invoice: **Record payment** per category (parts, service, travel ...) with UTR, FARMS and PO reference | *Partly paid*, then *Fully paid* when every category is settled |
+| 4 | Finance manager | A wrong payment is not edited: **Correct** records a reversal or adjustment | Invoice goes back to *Partly paid* until settled |
+
+The dealer sees approved and paid amounts on the same invoice page. The customer sees the crash and its status,
+never the invoice or dealer prices.
+
+## Follow-up: the hard part
+
+The target is payment within **15 days of first submission**. The day count is on every invoice:
+
+| Colour | Days since submission | What to do |
+|---|---|---|
+| Green | early days | nothing special |
+| Green (watch), Yellow | middle of the period | whoever holds the invoice should act now |
+| Yellow (urgent) | close to day 15 | escalate inside Chennai |
+| Red | past day 15 | breached; it is recorded and stays visible |
+
+Where to look every morning:
+
+- **Dashboard, "Open invoices by day count"**: tap a colour to get exactly those invoices.
+- **Invoices list**: the status tells whose turn it is. *Submitted* = service manager must verify.
+  *Verified* = finance must approve. *Approved* or *Partly paid* = finance must pay.
+  *Draft* with a completed repair = the dealer has not submitted yet (the clock has not even started).
+- **Dashboard, "Approved and not yet paid, by dealer"**: the money still owed, per dealer.
+- **Notifications**: each person is told when something waits for them and when a day limit is crossed.
+- **Export** on the Invoices list gives the same rows as a file for a review meeting.
+
+What usually holds an invoice up, and the answer in the CRM:
+
+| Hold-up | Answer |
+|---|---|
+| Dealer does not submit | Draft invoices with a completed repair are visible to Chennai; call the dealer. Submit is refused until every part is marked used |
+| Travel or service amount disputed | Finance approves the undisputed lines and reduces or rejects the rest with a remark; the dealer answers with a new revision. Parts are not held back by a travel dispute |
+| Wrong SAP code or invoice number | Dealer corrects it in a new revision |
+| Payment made but not recorded | Record it with the UTR; the invoice stays open until every category is settled |
+| Nobody notices day 15 | The day-16 escalation is recorded, but the role it should notify (senior management) does not exist yet: create that role's person, or check the Red tile daily |
+
+Every step above is written to the audit trail with who and when; the administrator can read it.

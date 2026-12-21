@@ -531,6 +531,74 @@ def main():
     again = expect(200, call("POST", "/api/price-lists/import", inv, {"csv": ",".join(head) + "\n,T-9001,Test top plate renamed,700,0.18,,,140,,,,,,\n"}), "look at a CSV price list")
     ok(again["toLoad"] == 1 and again["knownMaterials"] == 1 and again["newMaterials"] == 0, "a CSV export works too and known materials are recognised")
 
+    # ---- masters from the Basic Details workbook --------------------------------------------------
+    def workbook_sheets(sheets):   # {sheet name: rows}; numbers are written as numbers, the rest as text
+        import io, zipfile, base64
+        from xml.sax.saxutils import escape
+        def col(i): return chr(ord("A") + i)
+        def cell(i, r, v):
+            if isinstance(v, (int, float)): return '<c r="%s%d"><v>%s</v></c>' % (col(i), r, v)
+            return '<c r="%s%d" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>' % (col(i), r, escape(str(v)))
+        names = list(sheets)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>%s</Types>'
+                       % "".join('<Override PartName="/xl/worksheets/sheet%d.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' % (n + 1) for n in range(len(names))))
+            z.writestr("_rels/.rels", '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+            z.writestr("xl/workbook.xml", '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>%s</sheets></workbook>'
+                       % "".join('<sheet name="%s" sheetId="%d" r:id="rId%d"/>' % (escape(name), n + 1, n + 1) for n, name in enumerate(names)))
+            z.writestr("xl/_rels/workbook.xml.rels", '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">%s</Relationships>'
+                       % "".join('<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet%d.xml"/>' % (n + 1, n + 1) for n in range(len(names))))
+            for n, name in enumerate(names):
+                body = "".join('<row r="%d">%s</row>' % (r + 1, "".join(cell(i, r + 1, v) for i, v in enumerate(row))) for r, row in enumerate(sheets[name]))
+                z.writestr("xl/worksheets/sheet%d.xml" % (n + 1), '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>%s</sheetData></worksheet>' % body)
+        return base64.b64encode(buf.getvalue()).decode()
+    basic = workbook_sheets({
+        "Model Types": [["Segment", "Model Type", "Model Name"], ["Agri", "TX1", "TEST-AGRI-X1"], ["Battery", "TX1", "22000 mAh"]],
+        "SP Name": [["SP Code", "SP Name"], [54990001, "Test  Partner One "], [54990002, "Test Partner Two"], [54990003, "Test Partner Two"]],
+        "Model Details ": [["UIN", "Serial Number", "Customer", "Customer Name", "Invoice Date", "Model", "Warranty Years", "Warranty Expiry", "Warranty Years", "Warranty Status"],
+                           ["UT00AAAA1TC", "TESTX1P230001", "CIL DIDI", "Test Customer A", 46000, "TX1", 1, 46366, 1, "In Warranty"],
+                           ["TESTX1P230002", "TESTX1P230002", "IFFCO", "Test Customer B", "15.03.2025", "TX2", 1, "16.03.2026", 1, "Out Of Warranty"],
+                           ["UT00AAAA3TC", "TESTX1P230001", "CIL", "Test Customer A", 46000, "TX1", 1, 46366, 1, ""],
+                           ["UT00AAAA1TC", "TESTX1P230004", "CIL", "Test Customer A", 46000, "TX1", 1, 46366, 1, ""],
+                           ["", "TESTX1P230005", "CIL", "", 46000, "TX1", 1, 46366, 1, ""]],
+        "Engineer Master": [["Engineer Name", "Engineer Code", "Engineer Type", "SP Name", "Engineer Type", "Pilot Licence", "Licence Category", "RPC No", "OEM Training", "OEM Training Status", "Date of Joining"],
+                            ["Test Engineer One", 5990001, "DSC/ASC", "", "DSC", "Small/Medium", "Small", "XXXX1234", "Yes/No", "Yes", 45000],
+                            ["Test Engineer Two", "H99001", "DSC/ASC", "Test Partner Two", "ASC", "Small/Medium", "Medium", "RPC-77", "Yes/No", "No", "01.02.2024"],
+                            ["Test Engineer Three", "H99002", "DSC/ASC", "Nobody Known", "ASC", "", "", "", "", "", ""]]})
+    expect(403, call("POST", "/api/masters/import", fin, {"xlsx": basic}), "finance cannot load masters")
+    expect(400, call("POST", "/api/masters/import", admin, {"xlsx": xlsx}), "a workbook without the masters sheets is refused")
+    counts = lambda: tuple(int(sql(f"SELECT count(*) FROM {t}").stdout.strip()) for t in ("dealers", "dealer_sap_codes", "customers", "drones", "engineers", "drone_models"))
+    before_counts = counts()
+    look = expect(200, call("POST", "/api/masters/import", admin, {"xlsx": basic, "fileName": "basic.xlsx"}), "look at the Basic Details workbook")
+    ok(look["loaded"] is False and counts() == before_counts, "looking at the masters workbook changes nothing")
+    ok(look["dealers"]["new"] == 2 and look["sapCodes"]["new"] == 3 and look["customers"]["new"] == 2 and look["drones"]["new"] == 2 and look["engineers"]["new"] == 2
+       and look["models"]["new"] == 2 and look["models"]["skipped"] == 1,
+       "the look counts 2 partners with 3 SP codes, 2 customers, 2 drones, 2 engineers, 2 models (one not in Model Types); the battery row is left out")
+    reasons = " | ".join(x["reason"] for x in look["drones"]["skippedRows"])
+    ok(look["drones"]["skipped"] == 3 and "twice" in reasons and "already used" in reasons and "no customer" in reasons, "drone rows are left out with the reason: serial twice, UIN used, no customer")
+    ok(look["engineers"]["skipped"] == 1 and "not known" in look["engineers"]["skippedRows"][0]["reason"], "an engineer of an unknown partner is left out with the reason")
+    done = expect(201, call("POST", "/api/masters/import", admin, {"xlsx": basic, "fileName": "basic.xlsx", "load": True}), "load the Basic Details workbook")
+    after = counts()
+    ok(tuple(a - b for a, b in zip(after, before_counts)) == (2, 3, 2, 2, 2, 2), "the masters are in the database")
+    dealer_two = [d for d in expect(200, call("GET", "/api/dealers", admin), "dealers after the load")["dealers"] if d["legalName"] == "Test Partner Two"][0]
+    ok(sorted(x["sapVendorCode"] for x in dealer_two["sapCodes"]) == ["54990002", "54990003"] and dealer_two["dealerCode"].startswith("DLR-"), "a partner with two SP codes is one dealer with both codes")
+    dr = {d["serialNo"]: d for d in expect(200, call("GET", "/api/drones", admin), "drones after the load")["drones"]}
+    ok(dr["TESTX1P230001"]["uin"] == "UT00AAAA1TC" and dr["TESTX1P230001"]["saleInvoiceDate"] == "2025-12-09" and dr["TESTX1P230001"]["customerType"] == "CIL_DIDI",
+       "Excel day numbers become dates; UIN and customer type are kept")
+    ok(dr["TESTX1P230002"]["uin"] in (None, "") and dr["TESTX1P230002"]["saleInvoiceDate"] == "2025-03-15" and dr["TESTX1P230002"]["modelCode"] == "TX2",
+       "a UIN that repeats the serial is left empty; typed dates are read; an unknown model is added")
+    again = expect(200, call("POST", "/api/masters/import", admin, {"xlsx": basic}), "look at the same workbook again")
+    ok(all(again[k]["new"] == 0 for k in ("dealers", "sapCodes", "customers", "drones", "engineers", "models")) and again["drones"]["known"] == 2,
+       "loading the same workbook again would add nothing")
+
+    # ---- the administrator sees prices and may load and approve a price list (Maris, 21 Dec 2026) --
+    me = expect(200, call("GET", "/api/me", admin), "administrator's permissions")
+    ok({"price.view_dealer", "price.manage"} <= set(me["user"]["permissions"] if "user" in me else me["permissions"]), "the super admin has price.view_dealer and price.manage")
+    ok(len(expect(200, call("GET", "/api/prices", admin), "administrator sees prices")["prices"]) > 0, "the super admin sees the price list")
+    expect(200, call("POST", "/api/price-lists/import", admin, {"xlsx": xlsx}), "the super admin may look at an Excel price list")
+    ok(psql(A.db, "-f", os.path.join(ROOT, "database", "seed_roles.sql")).returncode == 0, "the roles file can be loaded again")
+
     # ---- audit trail --------------------------------------------------------------------------
     audit = expect(200, call("GET", f"/api/audit?invoiceId={invoice_id}", admin), "audit")["audit"]
     ok(len(audit) > 20 and {"INVOICE_STATUS", "PAYMENT_PAYMENT", "PAYMENT_REVERSAL"} <= {a["action"] for a in audit}, "audit trail kept")
