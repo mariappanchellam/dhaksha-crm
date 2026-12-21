@@ -175,8 +175,26 @@ ListPage {
         required property var modelData
         width: ListView.view.width
         spacing: 3
-        Text { text: page.kinds[page.chip] ? page.kinds[page.chip].title(modelData) || "" : ""; color: Theme.navy; font.pixelSize: 15; font.bold: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
-        Text { text: page.kinds[page.chip] ? page.kinds[page.chip].sub(modelData) || "" : ""; color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.Wrap }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            Rectangle {   // the material's picture; tap the row to set or replace the photo
+                visible: page.chip === "components" && modelData.componentId !== undefined
+                implicitWidth: 52; implicitHeight: 52; radius: 8; color: "#E9E5DA"; clip: true
+                Image {
+                    anchors.fill: parent
+                    source: parent.visible ? Api.serverUrl + "/api/components/" + modelData.componentId + "/image?v=" + (modelData.imageVersion || 0) : ""
+                    asynchronous: true; fillMode: Image.PreserveAspectCrop; sourceSize.width: 120
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 3
+                Text { text: page.kinds[page.chip] ? page.kinds[page.chip].title(modelData) || "" : ""; color: Theme.navy; font.pixelSize: 15; font.bold: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                Text { text: page.kinds[page.chip] ? page.kinds[page.chip].sub(modelData) || "" : ""; color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            }
+            Text { visible: page.chip === "components" && Api.can("master.manage"); text: (modelData.imageVersion || 0) > 0 ? "Photo" : "Add photo"; color: Theme.primary; font.pixelSize: 12; font.bold: true }
+        }
         TapHandler { onTapped: page.tapped(modelData) }
     }
 }

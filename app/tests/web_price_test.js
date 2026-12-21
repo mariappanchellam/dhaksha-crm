@@ -45,7 +45,7 @@ function check(what, ok) { if (!ok) { console.log('FAILED: ' + what); process.ex
   await page.mouse.click(90, 119); await page.waitForTimeout(3500);     // Dashboard
   const prices = last('GET /api/prices');
   check(`the dashboard gets the ${prices && prices.body.prices.length} materials of the file`, prices && prices.body.prices.length === look.body.toLoad);
-  await page.mouse.click(700, 135); await page.keyboard.type(String(prices.body.prices[3].materialCode), { delay: 60 }); await page.waitForTimeout(1500);
+  await page.mouse.move(760, 500); await page.mouse.wheel(0, 900); await page.waitForTimeout(1500);   // down to the picture tiles
   if (video) await page.waitForTimeout(1500);
   console.log(`OK: ${checks} browser checks passed`);
   await context.close(); await browser.close();

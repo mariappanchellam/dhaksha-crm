@@ -24,7 +24,7 @@ set_source_files_properties(${_backend}/third_party/monocypher/monocypher.c PROP
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(_qml_files
-    Main.qml Theme.qml Btn.qml LoginPage.qml HomePage.qml Card.qml Badge.qml KeyValue.qml Field.qml Pick.qml FormDialog.qml
+    Main.qml Theme.qml Btn.qml StatCard.qml LoginPage.qml HomePage.qml Card.qml Badge.qml KeyValue.qml Field.qml Pick.qml FormDialog.qml
     PageBase.qml ListPage.qml LinesEditor.qml DashboardPage.qml CrashListPage.qml CrashPage.qml ReportCrashPage.qml InspectionPage.qml
     StockPage.qml PartsRequestsPage.qml NewPartsRequestPage.qml TransfersPage.qml InvoiceListPage.qml InvoicePage.qml PaymentsPage.qml
     PricesPage.qml MastersPage.qml UsersPage.qml NotificationsPage.qml SettingsPage.qml)

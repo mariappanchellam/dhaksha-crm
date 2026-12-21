@@ -455,6 +455,31 @@ void ApiServer::registerMasterRoutes()
                 byDealer.append(d);
             out.insert("openInvoicesByBand", bands);
             out.insert("pendingByDealer", byDealer);
+            // the last 14 days, one entry per day (also for days on which nothing happened)
+            out.insert("daily", c.db.rows(QStringLiteral(
+                "SELECT to_char(d.day, 'DD Mon') AS label,"
+                " (SELECT count(*) FROM crash_reports cr WHERE cr.created_at::date = d.day) AS reported,"
+                " (SELECT count(*) FROM crash_reports cr WHERE cr.closed_at::date = d.day) AS closed,"
+                " (SELECT count(*) FROM crash_invoices i WHERE i.first_submitted_at::date = d.day) AS submitted,"
+                " (SELECT count(*) FROM crash_invoices i WHERE i.fully_paid_at::date = d.day) AS paid"
+                " FROM (SELECT generate_series(current_date - 13, current_date, interval '1 day')::date AS day) d ORDER BY d.day")));
+            double outstanding = 0;
+            for (const QJsonValue &v : open)
+                outstanding += v.toObject().value("outstanding").toDouble();
+            QJsonObject kpi = c.db.row(QStringLiteral(
+                "SELECT (SELECT count(*) FROM crash_reports WHERE closed_at IS NULL) AS open_crashes,"
+                " (SELECT count(*) FROM crash_reports WHERE status = 'REPORTED') AS waiting_for_chennai,"
+                " (SELECT count(*) FROM crash_reports WHERE created_at >= date_trunc('month', current_date)) AS crashes_this_month,"
+                " (SELECT count(*) FROM crash_reports WHERE closed_at >= date_trunc('month', current_date)) AS closed_this_month,"
+                " (SELECT count(*) FROM crash_invoices WHERE fully_paid_at >= date_trunc('month', current_date)) AS invoices_paid_this_month,"
+                " (SELECT coalesce(round(avg(extract(epoch FROM fully_paid_at - first_submitted_at) / 86400)::numeric, 1), 0)"
+                "    FROM crash_invoices WHERE fully_paid_at IS NOT NULL AND first_submitted_at IS NOT NULL) AS avg_days_to_payment,"
+                " (SELECT count(*) FROM crash_invoices WHERE status = 'DRAFT') AS draft_invoices,"
+                " (SELECT count(*) FROM drones) AS drones, (SELECT count(*) FROM dealers WHERE status = 'ACTIVE') AS dealers"));
+            kpi.insert("openInvoices", open.size());
+            kpi.insert("breached", bands.value("RED").toInt());
+            kpi.insert("outstanding", outstanding);
+            out.insert("kpi", kpi);
             return out;
         });
     });

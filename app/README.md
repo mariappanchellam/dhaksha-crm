@@ -10,7 +10,7 @@ business rules of its own.
 
 | Screen | Who typically uses it |
 |---|---|
-| Dashboard: the materials with their prices (searchable, scrollable; each role sees only the prices it may), and for roles with reports the day counts, crashes and invoices by status, approved and unpaid | Everyone who may see prices |
+| Dashboard: for roles with reports, key figures (open crashes, open invoices, past day 15, money approved and not paid, days to payment ...), a graph of the last 14 days, invoices by day count, crashes and invoices by status, money pending by dealer; for everyone who may see prices, the materials as picture tiles or a list (searchable; each role sees only the prices it may) | Everyone who may see prices |
 | Crashes, crash page with next-step buttons, report a crash, inspection | Customer, dealer, Chennai CRM and service |
 | Stock, parts requests, dispatches and receipts | Dealer, inventory |
 | Invoices (lines, submit, verify, approve, revisions), payments | Dealer accounts, service, finance |
@@ -34,8 +34,9 @@ changed, what is already known and what is left out and why.
 `app/tests/sample_basic_details.xlsx` is a made-up example.
 
 **Pictures of materials.** The dashboard shows the materials as picture tiles (or as a list), as Dhaksha Inventory
-does. A material without a photo shows a drawn illustration. An administrator sets a photo under *Masters, Components*
-by tapping the material (JPEG or PNG, up to 2 MB). Photos already uploaded in Dhaksha Inventory are copied on the
+does. A material without a photo shows a drawn illustration. An administrator sets or replaces a photo by tapping the
+material's tile on the dashboard, or its row under *Masters, Components* (which also shows a thumbnail and can remove the
+photo). JPEG or PNG, up to 2 MB. Photos already uploaded in Dhaksha Inventory are copied on the
 server with `sudo dhaksha-crm-server import-inventory-images` (see `infra/README.md`).
 
 **A newer Excel updates what is loaded.** A newer price list workbook becomes a new price list that replaces the one

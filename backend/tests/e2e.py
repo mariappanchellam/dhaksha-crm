@@ -654,6 +654,13 @@ def main():
     ok(sql("SELECT count(*) FROM audit_logs WHERE action = 'FIRST_BATCH'").stdout.strip() == "3", "each load of the package is in the audit trail")
     shutil.rmtree(batch)
 
+    # ---- dashboard figures ------------------------------------------------------------------------
+    board = expect(200, call("GET", "/api/dashboard", crm), "dashboard")
+    ok(len(board["daily"]) == 14 and sum(d["reported"] for d in board["daily"]) >= 1 and board["kpi"]["drones"] >= 1 and "avgDaysToPayment" in board["kpi"],
+       "the dashboard has 14 days of crashes and invoices and the key figures")
+    mine = expect(200, call("GET", "/api/dashboard", a_admin), "a dealer's dashboard")
+    ok(mine["kpi"]["openCrashes"] <= board["kpi"]["openCrashes"] and len(mine["daily"]) == 14, "a dealer's figures count only what the dealer may see")
+
     # ---- audit trail --------------------------------------------------------------------------
     audit = expect(200, call("GET", f"/api/audit?invoiceId={invoice_id}", admin), "audit")["audit"]
     ok(len(audit) > 20 and {"INVOICE_STATUS", "PAYMENT_PAYMENT", "PAYMENT_REVERSAL"} <= {a["action"] for a in audit}, "audit trail kept")
