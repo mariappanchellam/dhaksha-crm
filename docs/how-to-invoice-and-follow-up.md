@@ -18,12 +18,13 @@ invoice page show a **Next step** card with only the buttons that person may pre
 | Step | Who | Where | Result |
 |---|---|---|---|
 | 1 | Customer, dealer or Chennai CRM | Report a crash: drone serial or UIN, date and time, what happened | Crash number, status *Reported* |
-| 2 | Chennai CRM manager | Crash page: **Acknowledge**, then **Assign dealer** | *Dealer assigned* |
-| 3 | Dealer technician | Crash page: **Inspection**: findings and the parts needed, then **Send assessment** | *Assessment submitted* |
-| 4 | Chennai CRM or service manager | Crash page: **Approve repair** | *Repair approved* |
-| 5 | Dealer technician | **Start repair**; **Add part** for each part from the dealer's stock; mark each part **Used**; **Repair completed**, **Hand over**, **Send for QC** | *QC pending* |
+| 2 | Chennai CRM manager | Crash page: **Acknowledge**, then assign the dealer | *Dealer assigned* |
+| 3 | Dealer technician | Crash page: the inspection (condition, cause, findings, parts needed), then **Send the assessment** | *Assessment submitted* |
+| 4 | Chennai CRM or service manager | Crash page: **Approve the repair** (or **Reject the repair**) | *Repair approved* |
+| 5 | Dealer technician | **Start the repair**; **Add a part** for each part from the dealer's stock (**Ask Chennai for parts** if the store has none); **Mark as fitted** when each part is on the drone; **Repair completed**, **Handed over to the customer**, **Send for QC** | *QC pending* |
 
 Adding the first part creates the **draft invoice** for the crash by itself, priced from the approved price list.
+A repair without parts gets its invoice with **Start the invoice** on the crash page.
 
 ## The invoice (dealer accounts)
 
@@ -35,20 +36,20 @@ Open Invoices and the draft of the crash.
 3. **Add a service charge**: kind (inspection, repair, labour ...), what was done, amount, GST.
 4. **Add travel, food, stay, other**: kind, quantity (for example kilometres), amount.
 5. Check **Amounts**: the *Claimed* column is what you ask for.
-6. **Submit**. This needs the repair completed and every part marked as used. From now the invoice is
+6. **Submit to Dhaksha**. This needs the repair completed and every part marked as fitted. From now the invoice is
    **locked** (V1) and the **15-day clock** starts. It never pauses.
 
-If Chennai asks for a change, the dealer makes a **new revision** (V2): the lines are copied, corrected and
-submitted again. Nothing already submitted is overwritten. The clock keeps running from the first submission.
+If Chennai asks (**Ask the dealer**), the dealer either answers without changing or uses **Change the invoice (new revision)** (V2): the lines are copied, corrected and
+submitted again. Nothing already submitted is overwritten. Work that comes up after approval goes into **Extra work (supplementary revision)**. The clock keeps running from the first submission.
 
 ## Verification, approval, payment (Chennai)
 
 | Step | Who | Where | Result |
 |---|---|---|---|
-| 1 | Service manager | Invoice: **Verify** (technical check against the repair); on the crash: **QC passed** | *Verified*; crash *Closed* |
+| 1 | Service manager | Invoice: **Take up for verification**, then **Technically verified** (check against the repair); on the crash: **QC passed: close** | *Verified*; crash *Closed* |
 | 2 | Finance manager | Invoice: **Approve**. Line by line: approve, reduce or reject, with a remark | *Approved*; each category has an approved amount |
-| 3 | Finance manager | Invoice: **Record payment** per category (parts, service, travel ...) with UTR, FARMS and PO reference | *Partly paid*, then *Fully paid* when every category is settled |
-| 4 | Finance manager | A wrong payment is not edited: **Correct** records a reversal or adjustment | Invoice goes back to *Partly paid* until settled |
+| 3 | Finance manager | Invoice: **Payment started (FARMS / PO)**, then **Record a payment** per category (parts, service, travel ...) with UTR, FARMS and PO reference | *Partly paid*, then *Fully paid* when every category is settled |
+| 4 | Finance manager | A wrong payment is not edited: **Reverse a payment** records a reversal beside it | Invoice goes back to *Partly paid* until settled |
 
 The dealer sees approved and paid amounts on the same invoice page. The customer sees the crash and its status,
 never the invoice or dealer prices.
@@ -59,10 +60,11 @@ The target is payment within **15 days of first submission**. The day count is o
 
 | Colour | Days since submission | What to do |
 |---|---|---|
-| Green | early days | nothing special |
-| Green (watch), Yellow | middle of the period | whoever holds the invoice should act now |
-| Yellow (urgent) | close to day 15 | escalate inside Chennai |
-| Red | past day 15 | breached; it is recorded and stays visible |
+| Green | days 0 to 5 | nothing special |
+| Green (watch) | days 6 to 10 | whoever holds the invoice should act now |
+| Yellow | days 11 and 12 | chase the person whose turn it is |
+| Yellow (urgent) | days 13 to 15 | escalate inside Chennai |
+| Red | from day 16 | breached; it is recorded and stays visible |
 
 Where to look every morning:
 
@@ -78,7 +80,7 @@ What usually holds an invoice up, and the answer in the CRM:
 
 | Hold-up | Answer |
 |---|---|
-| Dealer does not submit | Draft invoices with a completed repair are visible to Chennai; call the dealer. Submit is refused until every part is marked used |
+| Dealer does not submit | Draft invoices with a completed repair are visible to Chennai; call the dealer. Submit is refused until every part is marked as fitted |
 | Travel or service amount disputed | Finance approves the undisputed lines and reduces or rejects the rest with a remark; the dealer answers with a new revision. Parts are not held back by a travel dispute |
 | Wrong SAP code or invoice number | Dealer corrects it in a new revision |
 | Payment made but not recorded | Record it with the UTR; the invoice stays open until every category is settled |
