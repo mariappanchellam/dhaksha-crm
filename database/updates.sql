@@ -2,6 +2,7 @@
 -- times: every statement only adds what is missing. Load after it: seed_roles.sql and api_role.sql.
 -- (A new database made from schema.sql already has all of this.)
 SET search_path = crm, public;
+SET client_min_messages = warning;   -- no notice for what is already there
 BEGIN;
 -- 1.5.0: one picture per material
 CREATE TABLE IF NOT EXISTS component_images (

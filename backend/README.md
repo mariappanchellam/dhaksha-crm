@@ -10,7 +10,7 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
 | `server/` | `dhaksha_crm_server`: sign-in, users, masters, crash, inventory, invoice, payments, SLA job |
 | `shared/`, `third_party/monocypher/` | Crypto copied unchanged from Dhaksha_Inventory, so existing accounts keep working |
 | `tools/keytool.cpp` | `crm_keytool`: command-line stand-in for the client side of the login (tests, first admin) |
-| `tests/e2e.py` | End-to-end test against a real PostgreSQL (377 checks) |
+| `tests/e2e.py` | End-to-end test against a real PostgreSQL (383 checks) |
 
 ## What is built
 
@@ -32,6 +32,8 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
 - **Pictures of materials**: `GET /api/components/{id}/image` gives the uploaded photo or a drawn illustration (no
   sign-in, so an image element can load it); upload and removal need `master.manage`.
   `--import-inventory-images <file>` copies the photos of a Dhaksha_Inventory database by material code.
+- **First batch**: `--load-first-batch <dir>` loads `basic-details.xlsx` and `price-list.xlsx` without anybody signing in,
+  each file once (checksum in the audit trail); the price list is approved at once. Used by the server package.
 - **Prices by role**: customers get the customer price incl. GST only, technicians customer prices
   only, dealer price and margin need `price.view_dealer`, Dhaksha's cost is for Chennai only.
 - **Crash flow**: report (customer, dealer or Chennai) with offline-safe `clientRef`, duplicate check,

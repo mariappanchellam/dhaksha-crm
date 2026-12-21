@@ -629,6 +629,31 @@ def main():
     expect(200, call("POST", "/api/price-lists/import", admin, {"xlsx": xlsx}), "the super admin may look at an Excel price list")
     ok(psql(A.db, "-f", os.path.join(ROOT, "database", "seed_roles.sql")).returncode == 0, "the roles file can be loaded again")
 
+    # ---- the workbooks of the package (first batch), loaded without anybody signing in ------------
+    import tempfile, shutil
+    batch = tempfile.mkdtemp()
+    shutil.copy(os.path.join(ROOT, "app", "tests", "sample_basic_details.xlsx"), os.path.join(batch, "basic-details.xlsx"))
+    shutil.copy(os.path.join(ROOT, "app", "tests", "sample_price_list.xlsx"), os.path.join(batch, "price-list.xlsx"))
+    def first_batch():
+        return subprocess.run([A.server, "--db-host", A.pg_host, "--db-port", A.pg_port, "--db-name", A.db, "--db-user", "crm_e2e_api", "--load-first-batch", batch],
+                              capture_output=True, text=True)
+    run1 = first_batch()
+    ok(run1.returncode == 0 and "12 drones" in run1.stdout and "40 materials with prices loaded and in force" in run1.stdout, "the package's workbooks load: 12 drones, 40 materials in force")
+    in_force = {x["materialCode"] for x in expect(200, call("GET", "/api/prices", customer), "prices after the first batch")["prices"]}
+    ok("91001" in in_force and len(in_force) == 40, "the package's price list is the one in force, also for a customer")
+    lists_now = len(call("GET", "/api/price-lists", admin)[1]["priceLists"])
+    run2 = first_batch()
+    ok(run2.returncode == 0 and run2.stdout.count("already loaded") == 2 and len(call("GET", "/api/price-lists", admin)[1]["priceLists"]) == lists_now,
+       "running it again loads nothing: each file is taken once")
+    with open(os.path.join(batch, "price-list.xlsx"), "wb") as fh:   # a newer package brings a newer workbook
+        fh.write(__import__("base64").b64decode(workbook([head, ["", "91001", "Sample Top plate (new price)", "100", "0.18", "", "", "20", "120", "141.6", "120", "", "", ""]])))
+    run3 = first_batch()
+    newest = {x["materialCode"]: x for x in call("GET", "/api/prices", fin)[1]["prices"]}
+    ok(run3.returncode == 0 and "1 materials with prices loaded" in run3.stdout and float(newest["91001"]["dealerPrice"]) == 100 and len(newest) == 1,
+       "a newer workbook in a newer package becomes the list in force")
+    ok(sql("SELECT count(*) FROM audit_logs WHERE action = 'FIRST_BATCH'").stdout.strip() == "3", "each load of the package is in the audit trail")
+    shutil.rmtree(batch)
+
     # ---- audit trail --------------------------------------------------------------------------
     audit = expect(200, call("GET", f"/api/audit?invoiceId={invoice_id}", admin), "audit")["audit"]
     ok(len(audit) > 20 and {"INVOICE_STATUS", "PAYMENT_PAYMENT", "PAYMENT_REVERSAL"} <= {a["action"] for a in audit}, "audit trail kept")

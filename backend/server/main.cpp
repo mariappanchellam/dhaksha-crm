@@ -1,6 +1,7 @@
 // Dhaksha CRM - server executable.
 #include "ApiServer.h"
 #include "Db.h"
+#include "FirstBatch.h"
 #include "InventoryImport.h"
 #include "crypto.h"
 
@@ -43,6 +44,7 @@ int main(int argc, char *argv[])
         {"user-map", "CSV 'username,party,code,roles' for --import-inventory-users.", "file"},
         {"import-inventory-images", "Copy the uploaded part pictures of a Dhaksha_Inventory SQLite database to the CRM materials with the same material code, then exit.", "file"},
         {"replace-images", "With --import-inventory-images: also replace pictures that CRM materials already have."},
+        {"load-first-batch", "Load the workbooks of the package (basic-details.xlsx, price-list.xlsx in this folder) unless they were loaded before, then exit.", "dir"},
     });
     parser.process(app);
 
@@ -74,6 +76,8 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    if (parser.isSet("load-first-batch"))
+        return loadFirstBatch(db, parser.value("load-first-batch"), out) ? 0 : 1;
     if (parser.isSet("import-inventory-images"))
         return importInventoryImages(db, parser.value("import-inventory-images"), parser.isSet("replace-images"), out) ? 0 : 1;
     if (parser.isSet("import-inventory-users")) {

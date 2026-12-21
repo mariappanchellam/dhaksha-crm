@@ -4,13 +4,16 @@
 # scripts, a systemd service and the command dhaksha-crm-server (see infra/README.md).
 # It also holds the browser version of the application, which the server publishes at its own address:
 # run scripts/build_web.sh first (or set WEB_DIR to its result).
+# First batch (optional): with FIRST_BATCH_DIR set, basic-details.xlsx and price-list.xlsx from that folder go into the
+# package and are loaded by "dhaksha-crm-server setup" and by every update, each file once. These are real business
+# data: build such a package only for a PRIVATE place, never commit the workbooks, never publish the package.
 # Needs: cmake ninja-build g++ patchelf dpkg-deb libpq5 and a desktop Qt kit with the Qt HTTP Server module.
 #   QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/package_server.sh [version]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${QT_DESKTOP:?Set QT_DESKTOP to the desktop Qt kit, e.g. ~/Qt/6.11.1/gcc_64}"
 QT_DESKTOP="$(realpath "$QT_DESKTOP")"
-VERSION="${1:-1.5.0}"
+VERSION="${1:-1.6.0}"
 BUILD="${BUILD_DIR:-$ROOT/build/backend}"
 OUT="${OUT_DIR:-$ROOT/build}"
 WEB="${WEB_DIR:-$ROOT/build/web}"
@@ -36,6 +39,14 @@ strip --strip-unneeded "$APP/dhaksha_crm_server" "$APP/crm_keytool"
 printf '[Paths]\nPrefix = .\nPlugins = plugins\n' > "$APP/qt.conf"
 mkdir -p "$APP/web" && cp "$WEB"/index.html "$WEB"/*.js "$WEB"/*.gz "$WEB"/*.wasm "$WEB"/*.png "$APP/web/"
 cp "$ROOT/database/schema.sql" "$ROOT/database/updates.sql" "$ROOT/database/seed_roles.sql" "$ROOT/database/api_role.sql" "$APP/database/"
+if [ -n "${FIRST_BATCH_DIR:-}" ]; then
+    mkdir -p "$APP/first-batch"
+    for f in basic-details.xlsx price-list.xlsx; do
+        [ -f "$FIRST_BATCH_DIR/$f" ] && install -m 640 "$FIRST_BATCH_DIR/$f" "$APP/first-batch/$f"
+    done
+    ls "$APP/first-batch" | grep -q . || { echo "FIRST_BATCH_DIR holds neither basic-details.xlsx nor price-list.xlsx."; exit 1; }
+    echo "This package carries the first batch: $(ls "$APP/first-batch" | tr '\n' ' '). Keep it private."
+fi
 install -m 755 "$D/dhaksha-crm-server" "$PKG/usr/bin/dhaksha-crm-server"
 install -m 644 "$D/dhaksha-crm-server.service" "$PKG/lib/systemd/system/"
 install -m 644 "$D/default" "$PKG/etc/default/dhaksha-crm-server"
@@ -58,5 +69,6 @@ Description: Dhaksha CRM server
 CONTROL
 find "$PKG" -type d -exec chmod 755 {} +
 chmod 644 "$APP"/web/*
+[ -d "$APP/first-batch" ] && chmod 750 "$APP/first-batch"
 dpkg-deb --root-owner-group --build "$PKG" "$OUT/dhaksha-crm-server_${VERSION}_amd64.deb" >/dev/null
 ls -la "$OUT/dhaksha-crm-server_${VERSION}_amd64.deb"

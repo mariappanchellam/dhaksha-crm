@@ -22,3 +22,8 @@ struct PriceTable {
 
 // Throws ApiError(400) with a plain sentence when the file cannot be used at all.
 PriceTable readPriceTable(const QJsonObject &body);
+
+struct Ctx;
+// The request "POST /api/price-lists/import": without "load": true it only says what the file holds;
+// with it the materials are added or updated and a DRAFT price list is created.
+QJsonObject importPriceList(Ctx &c);

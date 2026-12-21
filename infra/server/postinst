@@ -3,6 +3,12 @@ set -e
 if ! id dhakshacrm >/dev/null 2>&1; then
     adduser --system --group --no-create-home --home /nonexistent --shell /usr/sbin/nologin dhakshacrm >/dev/null
 fi
+# the package's workbooks, if it carries any, are for the service user only
+if [ -d /opt/dhaksha-crm-server/first-batch ]; then
+    chgrp -R dhakshacrm /opt/dhaksha-crm-server/first-batch
+    chmod 750 /opt/dhaksha-crm-server/first-batch
+    chmod 640 /opt/dhaksha-crm-server/first-batch/* 2>/dev/null || true
+fi
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
     # On an update the service is started again; a first install waits for "dhaksha-crm-server setup".

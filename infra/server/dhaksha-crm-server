@@ -11,6 +11,12 @@ set -euo pipefail
 APP=/opt/dhaksha-crm-server
 PORT=8470; ADDRESS=0.0.0.0; DB_NAME=crm; DB_USER=dhakshacrm
 [ -r /etc/default/dhaksha-crm-server ] && . /etc/default/dhaksha-crm-server
+# The workbooks that came with the package (if any): each is loaded once; a newer package's newer file again.
+load_first_batch() {
+    [ -d "$APP/first-batch" ] || return 0
+    ( cd / && runuser -u "$DB_USER" -- env LC_ALL=C.UTF-8 "$APP/dhaksha_crm_server" --db-host "${DB_HOST:-/var/run/postgresql}" --db-port "${DB_PORT:-5432}" \
+        --db-name "$DB_NAME" --db-user "$DB_USER" --load-first-batch "$APP/first-batch" ) || echo "The package's workbooks were not loaded (see above). The server runs without them."
+}
 need_root() { [ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }; }
 as_postgres() { runuser -u postgres -- "$@"; }
 sql() { as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$1" -Atc "$2"; }
@@ -38,6 +44,7 @@ setup)
     as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/seed_roles.sql" >/dev/null
     echo "Database, roles and permissions up to date."
     as_postgres psql -X -q -v ON_ERROR_STOP=1 -v api_role="$DB_USER" -d "$DB_NAME" -f "$APP/database/api_role.sql" >/dev/null
+    load_first_batch
     if [ -d /run/systemd/system ]; then
         systemctl enable -q dhaksha-crm-server
         systemctl restart dhaksha-crm-server
@@ -56,7 +63,7 @@ apply-roles)
         as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/updates.sql" >/dev/null \
             && as_postgres psql -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$APP/database/seed_roles.sql" >/dev/null \
             && as_postgres psql -X -q -v ON_ERROR_STOP=1 -v api_role="$DB_USER" -d "$DB_NAME" -f "$APP/database/api_role.sql" >/dev/null \
-            && echo "Database, roles and permissions up to date."
+            && echo "Database, roles and permissions up to date." && load_first_batch
     fi
     ;;
 import-inventory-images)

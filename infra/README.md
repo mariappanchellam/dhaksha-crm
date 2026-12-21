@@ -82,6 +82,35 @@ An update is `sudo apt install -o Dpkg::Options::=--force-confold ./dhaksha-crm-
 version needs in it (`database/updates.sql`, roles and permissions) is applied by the update itself. Removing the package
 (`sudo apt remove dhaksha-crm-server`) stops the service and keeps the database.
 
+## A package that brings the first batch of data
+
+A server package can carry the two workbooks, so a new server starts with the real masters and prices and a newer
+package upgrades them:
+
+```bash
+FIRST_BATCH_DIR=/secure/first-batch QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/package_server.sh 1.6.0
+```
+
+`/secure/first-batch` holds `basic-details.xlsx` (the CRM Basic Details workbook) and `price-list.xlsx` (the Customer
+Price workbook), under exactly these names. `dhaksha-crm-server setup` and every update then load them, each file once
+(its checksum is recorded): the masters are added or updated, and the price list is approved at once and becomes the
+list in force. A newer package with a newer workbook loads that one. On the server the files are readable only by root
+and the service user.
+
+**Such a package holds real business data (prices, customer names, drone serials).** Build it only when the place it
+is downloaded from is private; never commit the workbooks; and remember that a file pushed to a git branch stays in its
+history, so a repository that has carried such a package must not be made public later without removing that branch.
+
+Download from a private GitHub repository needs a token of your own (GitHub, Settings, Developer settings, Fine-grained
+tokens: only this repository, Contents = Read-only). On the server:
+
+```bash
+read -s -p "GitHub token: " T; echo
+wget --header="Authorization: Bearer $T" --header="Accept: application/vnd.github.raw" -O dhaksha-crm-server.deb \
+  "https://api.github.com/repos/OWNER/REPO/contents/dhaksha-crm-server_1.6.0_amd64.deb?ref=BRANCH"; unset T
+sudo apt install -y -o Dpkg::Options::=--force-confold ./dhaksha-crm-server.deb
+```
+
 ## HTTPS: before real use
 
 With a bare address such as `http://15.x.x.x:8470` passwords are still never sent (key login), but
