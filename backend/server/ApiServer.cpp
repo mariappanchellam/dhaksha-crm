@@ -12,6 +12,8 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSslConfiguration>
+#include <chrono>
+#include <QHttpServerConfiguration>
 #include <QSslKey>
 #include <QSslServer>
 #include <QTcpServer>
@@ -95,6 +97,11 @@ void Ctx::audit(const QString &action, const QString &entityType, const QVariant
 ApiServer::ApiServer(Db *db, const ServerOptions &options, QObject *parent)
     : QObject(parent), m_db(db), m_options(options)
 {
+    // A connection that is still receiving a large answer must not be closed as "idle": over a slow
+    // line the browser version (about 11 MB) takes minutes, and the default of a few seconds cut it off.
+    QHttpServerConfiguration configuration = m_http.configuration();
+    configuration.setKeepAliveTimeout(std::chrono::minutes(30));
+    m_http.setConfiguration(configuration);
     m_http.route("/api/health", Method::Get, [] { return QHttpServerResponse(QJsonObject{{"ok", true}, {"service", "dhaksha-crm"}}); });
     registerAuthRoutes();
     registerMasterRoutes();
@@ -275,7 +282,16 @@ void ApiServer::serveStatic(const QHttpServerRequest &request, QHttpServerRespon
     }
     headers.append("Content-Type", mimeFor(file));
     headers.append("X-Content-Type-Options", "nosniff");
+    // "no-cache" + ETag: the browser keeps its copy and only asks "has it changed?".
+    // An unchanged file is answered with a tiny 304 instead of the 11 MB application.
+    const QFileInfo info(file);
+    const QByteArray etag = '"' + QByteArray::number(info.size(), 16) + '-' + QByteArray::number(info.lastModified().toSecsSinceEpoch(), 16) + '"';
     headers.append("Cache-Control", "no-cache");
+    headers.append("ETag", etag);
+    if (request.value("If-None-Match") == etag) {
+        responder.write(headers, Status::NotModified);
+        return;
+    }
     // The big WebAssembly file is shipped pre-compressed (see scripts/build_web.sh).
     QFile gz(file + QLatin1String(".gz"));
     if (request.value("Accept-Encoding").contains("gzip") && gz.open(QIODevice::ReadOnly)) {

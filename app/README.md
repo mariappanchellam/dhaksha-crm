@@ -83,6 +83,7 @@ scripts/test_windows_installer.sh        # installs, runs and removes it under W
 source ~/emsdk/emsdk_env.sh
 QT_WASM=~/Qt/6.11.1/wasm_singlethread QT_DESKTOP=~/Qt/6.11.1/gcc_64 scripts/build_web.sh
 node app/tests/web_test.js http://127.0.0.1:8090 crm test-password-1234      # Chromium (Playwright) against the demo server
+python3 app/tests/slow_download_test.py http://127.0.0.1:8090 build/web 100   # the browser version arrives whole over a slow line
 node app/tests/web_price_test.js http://127.0.0.1:8090 inv test-password-1234 app/tests/sample_price_list.xlsx   # Excel price list in the browser
 
 # Linux packages (x86-64): a .deb and a tar.gz with install.sh. Needs patchelf and dpkg-deb.
