@@ -9,11 +9,14 @@ ListPage {
     searchHint: "Search request number, dealer, crash"
     emptyText: "No parts requests"
     chips: [{ key: "OPEN", label: "Open" }, { key: "ALL", label: "All" }]
+    // The same request reads differently on each side: the dealer has "Submitted" it,
+    // for Dhaksha (Chennai) it is "Pending" until somebody approves or rejects it.
+    function statusText(status) { return status === "SUBMITTED" && Api.party === "CHENNAI" ? "Pending" : Theme.label(status) }
     property int newForCrashId: 0          // opened from a crash: start a request for it straight away
     property string newForCrashNo
     filter: function(row, text, chip) {
         if (chip === "OPEN" && ["RECEIVED", "CANCELLED", "REJECTED"].indexOf(row.status) >= 0) return false
-        return Theme.matches(text, [row.requestNo, row.dealerName || "", row.crashNo || ""])
+        return Theme.matches(text, [row.requestNo, row.dealerName || "", row.crashNo || "", page.statusText(row.status)])
     }
     function load() {
         loading = true
@@ -74,7 +77,7 @@ ListPage {
         RowLayout {
             Layout.fillWidth: true
             Text { text: row.modelData.requestNo; color: Theme.navy; font.pixelSize: 15; font.bold: true; Layout.fillWidth: true }
-            Badge { text: Theme.label(row.modelData.status); tone: Theme.statusColor(row.modelData.status) }
+            Badge { text: page.statusText(row.modelData.status); tone: Theme.statusColor(row.modelData.status) }
         }
         Text {
             text: (row.modelData.dealerName || "") + (row.modelData.crashNo ? "  ·  " + row.modelData.crashNo : "") + "  ·  " + Theme.fmtDateTime(row.modelData.createdAt) + "  ·  " + (row.modelData.requestedByName || "")

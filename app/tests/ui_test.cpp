@@ -199,6 +199,14 @@ int main(int argc, char *argv[])
                 QFile::remove(downloads.filePath(made));
                 wait(1100);   // file names carry the minute; the next list gets its own check either way
             }
+            // a parts request that the dealer has sent reads "Submitted" for the dealer and "Pending" for Dhaksha
+            if (page == QLatin1String("PartsRequestsPage") && item) {
+                QVariant shown;
+                QMetaObject::invokeMethod(item, "statusText", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, QStringLiteral("SUBMITTED")));
+                const bool chennai = api->property("party").toString() == QLatin1String("CHENNAI");
+                check(shown.toString() == (chennai ? QLatin1String("Pending") : QLatin1String("Submitted")),
+                      QStringLiteral("%1: a sent parts request shows as \"%2\"").arg(user, shown.toString()));
+            }
             shot(user + QLatin1Char('-') + page);
             // detail pages behind the lists
             if (page == QLatin1String("CrashListPage")) {
