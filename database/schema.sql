@@ -75,7 +75,7 @@ CREATE TABLE dealer_sap_codes (
 );
 
 CREATE TABLE roles (
-  role_code   text PRIMARY KEY,   -- SUPER_ADMIN, CHN_CRM_MANAGER, CHN_INVENTORY_MANAGER, CHN_FINANCE_MANAGER, CHN_SERVICE_MANAGER,
+  role_code   text PRIMARY KEY,   -- SUPER_ADMIN, CHN_CRM_MANAGER, CHN_FINANCE_MANAGER, CHN_SERVICE_MANAGER,
                                   -- DEALER_ADMIN, DEALER_TECHNICIAN, DEALER_ACCOUNTS, CUSTOMER
   scope       party_kind NOT NULL,
   description text

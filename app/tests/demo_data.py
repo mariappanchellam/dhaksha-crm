@@ -6,7 +6,7 @@ two dealers, two customers, three drones, four components with prices and stock,
 is repaired and invoiced, one waiting for inspection, one just reported. Nothing here is real data.
 
   python3 app/tests/demo_data.py --build build/backend --pg-port 5432            (server keeps running)
-  users: admin crm svc inv fin dealer tech acc farmer    password: test-password-1234
+  users: admin crm svc fin dealer tech acc farmer    password: test-password-1234
   python3 app/tests/demo_data.py ... --stop                                        (stops the demo server)
 """
 import argparse, json, os, subprocess, sys, time, urllib.request, urllib.error, uuid
@@ -60,7 +60,7 @@ X(register("admin","Demo Admin",setupCode="demo-setup")); admin=login("admin")
 def mk(n,full,roles,**f):
     uid=X(register(n,full,**f),n)["userId"]; X(call("POST",f"/api/users/{uid}/approve",admin,{"roles":roles})); return login(n)
 crm=mk("crm","Priya (CRM)",["CHN_CRM_MANAGER"],party="CHENNAI"); svc=mk("svc","Senthil (Service)",["CHN_SERVICE_MANAGER"],party="CHENNAI")
-inv=mk("inv","Ravi (Stores)",["CHN_INVENTORY_MANAGER"],party="CHENNAI"); fin=mk("fin","Meena (Finance)",["CHN_FINANCE_MANAGER"],party="CHENNAI")
+inv=admin; fin=mk("fin","Meena (Finance)",["CHN_FINANCE_MANAGER"],party="CHENNAI")
 da=X(call("POST","/api/dealers",admin,{"legalName":"Demo Agro Services","contactPerson":"Kumar","mobile":"9000000001"}))["dealer"]
 db_=X(call("POST","/api/dealers",admin,{"legalName":"Sample Drone Care"}))["dealer"]
 for c in ("90000001","90000002"): X(call("POST",f"/api/dealers/{da['dealerId']}/sap-codes",admin,{"sapVendorCode":c}))
@@ -118,4 +118,4 @@ X(call("PUT",f"/api/dealers/{da['dealerId']}",admin,{"gstin":"33BBBBB1111B1Z6","
 pr3=X(call("POST","/api/parts-requests",dadmin,{"lines":[{"componentId":comps[1],"qty":3}],"submit":True}))["partsRequest"]["partsRequestId"]
 X(call("POST",f"/api/parts-requests/{pr3}/decision",inv,{"approve":True}))
 X(call("POST","/api/transfers",inv,{"partsRequestId":pr3,"fromWarehouseId":whc,"toWarehouseId":wha,"toOwnership":"DEALER_OWNED","lines":[{"componentId":comps[1],"qty":3}],"courier":"Demo courier"}))
-print("demo server ready on", BASE, "- users: admin crm svc inv fin dealer tech acc farmer, password:", PASSWORD)
+print("demo server ready on", BASE, "- users: admin crm svc fin dealer tech acc farmer, password:", PASSWORD)

@@ -68,7 +68,7 @@ This is the other direction: parts the dealer **buys** from Dhaksha on a parts r
 6. **Super admin**: **Record a payment** when the dealer pays (UTR, date). A wrong entry is reversed, never edited.
    An invoice on which nothing is paid can be cancelled with a reason; its parts can then be invoiced again.
 
-The dealer sees its own parts invoices under Parts invoices; Chennai finance, inventory and management can read all of them.
+The dealer sees its own parts invoices under Parts invoices; Chennai finance and management can read all of them.
 
 ## Follow-up: the hard part
 

@@ -152,7 +152,7 @@ def main():
 
     crm = make_user("crm", ["CHN_CRM_MANAGER"], party="CHENNAI")
     svc = make_user("svc", ["CHN_SERVICE_MANAGER"], party="CHENNAI")
-    inv = make_user("inv", ["CHN_INVENTORY_MANAGER"], party="CHENNAI")
+    inv = admin   # there is no inventory manager any more (Maris, 24 Dec 2026): the super admin does that work
     fin = make_user("fin", ["CHN_FINANCE_MANAGER"], party="CHENNAI")
 
     # ---- masters --------------------------------------------------------------------
@@ -296,7 +296,7 @@ def main():
     pr2_id = pr2["partsRequestId"]
     expect(200, call("POST", f"/api/parts-requests/{pr2_id}/decision", inv, {"approve": True}), "approve second request")
     expect(201, call("POST", "/api/transfers", inv, {"partsRequestId": pr2_id, "fromWarehouseId": wh_c, "toWarehouseId": wh_a, "toOwnership": "DEALER_OWNED", "lines": [{"componentId": cid, "qty": 2}]}), "dispatch bought parts")
-    expect(403, call("GET", f"/api/parts-requests/{pr2_id}/invoice-preview", inv), "the inventory manager cannot raise a parts invoice")
+    expect(403, call("GET", f"/api/parts-requests/{pr2_id}/invoice-preview", crm), "the CRM manager cannot raise a parts invoice")
     expect(403, call("POST", f"/api/parts-requests/{pr2_id}/invoice", fin, {}), "nor can finance")
     expect(403, call("POST", f"/api/parts-requests/{pr2_id}/invoice", a_admin, {}), "nor can the dealer")
     pv = expect(200, call("GET", f"/api/parts-requests/{pr2_id}/invoice-preview", admin), "invoice preview")
@@ -356,7 +356,7 @@ def main():
     ok("IGST" in call("GET", f"/api/parts-invoices/{pi2['partsInvoiceId']}/document", admin)[1]["html"], "the printable page shows IGST")
     ok(call("GET", f"/api/parts-invoices/{pi_id}", admin)[1]["partsInvoice"]["buyer"]["gstin"] == "33BBBBB1111B1Z6", "an issued invoice keeps the dealer's details of its day")
     expect(400, call("POST", f"/api/parts-invoices/{pi2['partsInvoiceId']}/cancel", admin, {}), "cancelling needs a reason")
-    expect(403, call("POST", f"/api/parts-invoices/{pi2['partsInvoiceId']}/cancel", inv, {"reason": "x"}), "only the super admin cancels")
+    expect(403, call("POST", f"/api/parts-invoices/{pi2['partsInvoiceId']}/cancel", fin, {"reason": "x"}), "only the super admin cancels")
     gone = expect(200, call("POST", f"/api/parts-invoices/{pi2['partsInvoiceId']}/cancel", admin, {"reason": "Wrong GSTIN"}), "cancel")["partsInvoice"]
     ok(gone["status"] == "CANCELLED" and gone["paymentStatus"] == "CANCELLED", "cancelled, the number stays used")
     ok(call("GET", f"/api/parts-requests/{pr2_id}/invoice-preview", admin)[1]["lines"][0]["qty"] == 1, "the parts of a cancelled invoice can be invoiced again")
@@ -531,12 +531,12 @@ def main():
     con.execute("INSERT INTO users VALUES (2,'nomap','No Map','','','', 'customer','active',?, '2026-01-01', 1)", (os.urandom(32),))
     con.commit(); con.close()
     with open(os.path.join(tmp, "map.csv"), "w") as f:
-        f.write("username,party,code,roles\nravi,CHENNAI,,CHN_INVENTORY_MANAGER\n")
+        f.write("username,party,code,roles\nravi,CHENNAI,,CHN_CRM_MANAGER\n")
     r = subprocess.run([A.server, "--db-host", A.pg_host, "--db-port", A.pg_port, "--db-name", A.db, "--db-user", "crm_e2e_api",
                         "--import-inventory-users", os.path.join(tmp, "inventory.db"), "--user-map", os.path.join(tmp, "map.csv")], capture_output=True, text=True, timeout=60)
     ok(r.returncode == 0 and "1 imported, 1 skipped" in r.stdout, f"inventory import: {r.stdout}")
     ravi = expect(200, login("ravi"), "carried-over user signs in with the same password")["token"]
-    ok(expect(200, call("GET", "/api/me", ravi), "me")["user"]["roles"] == ["CHN_INVENTORY_MANAGER"], "carried-over user has the mapped role")
+    ok(expect(200, call("GET", "/api/me", ravi), "me")["user"]["roles"] == ["CHN_CRM_MANAGER"], "carried-over user has the mapped role")
 
     # ---- password reset through re-approval; blocking ---------------------------------------
     global PASSWORD
@@ -744,6 +744,18 @@ def main():
        "the dashboard has 14 days of crashes and invoices and the key figures")
     mine = expect(200, call("GET", "/api/dashboard", a_admin), "a dealer's dashboard")
     ok(mine["kpi"]["openCrashes"] <= board["kpi"]["openCrashes"] and len(mine["daily"]) == 14, "a dealer's figures count only what the dealer may see")
+
+    # ---- the inventory manager role is gone, also from a database made by an earlier version ----------
+    ok("CHN_INVENTORY_MANAGER" not in [x["roleCode"] for x in expect(200, call("GET", "/api/roles", admin), "roles")["roles"]], "there is no inventory manager role")
+    sql("INSERT INTO roles (role_code, scope, description) VALUES ('CHN_INVENTORY_MANAGER', 'CHENNAI', 'as an earlier version had it')")
+    sql("INSERT INTO role_permissions VALUES ('CHN_INVENTORY_MANAGER', 'inventory.dispatch')")
+    sql("INSERT INTO user_roles (user_id, role_code) SELECT user_id, 'CHN_INVENTORY_MANAGER' FROM users WHERE login IN ('admin', 'fin')")
+    ok(psql(A.db, "-f", os.path.join(ROOT, "database", "updates.sql")).returncode == 0 and psql(A.db, "-f", os.path.join(ROOT, "database", "seed_roles.sql")).returncode == 0,
+       "the update scripts run on such a database")
+    ok(sql("SELECT count(*) FROM roles WHERE role_code = 'CHN_INVENTORY_MANAGER'").stdout.strip() == "0"
+       and sql("SELECT count(*) FROM user_roles WHERE role_code = 'CHN_INVENTORY_MANAGER'").stdout.strip() == "0", "the update removes the role and takes it off the accounts")
+    ok(sorted(expect(200, call("GET", "/api/me", fin), "finance after the update")["user"]["roles"]) == ["CHN_FINANCE_MANAGER"]
+       and "SUPER_ADMIN" in call("GET", "/api/me", admin)[1]["user"]["roles"], "accounts keep their other roles")
 
     # ---- audit trail --------------------------------------------------------------------------
     audit = expect(200, call("GET", f"/api/audit?invoiceId={invoice_id}", admin), "audit")["audit"]

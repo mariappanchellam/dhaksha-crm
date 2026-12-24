@@ -12,8 +12,8 @@ business rules of its own.
 |---|---|
 | Dashboard: for roles with reports, key figures (open crashes, open invoices, past day 15, money approved and not paid, days to payment ...), a graph of the last 14 days, invoices by day count, crashes and invoices by status, money pending by dealer; for everyone who may see prices, the materials as picture tiles or a list (searchable; each role sees only the prices it may) | Everyone who may see prices |
 | Crashes, crash page with next-step buttons, report a crash, inspection | Customer, dealer, Chennai CRM and service |
-| Stock, parts requests, dispatches and receipts | Dealer, inventory |
-| Parts invoices: Dhaksha's tax invoice to a dealer for bought parts, raised from the parts request by the super admin; payments; printable page | Super admin; dealer admin and accounts (own), Chennai finance, inventory, management (read) |
+| Stock, parts requests, dispatches and receipts | Dealer, super admin |
+| Parts invoices: Dhaksha's tax invoice to a dealer for bought parts, raised from the parts request by the super admin; payments; printable page | Super admin; dealer admin and accounts (own), Chennai finance and management (read) |
 | Invoices (lines, submit, verify, approve, revisions), payments | Dealer accounts, service, finance |
 | Price list, masters, users and registrations | Chennai roles, admin |
 | Notifications, my account | Everyone |
@@ -22,7 +22,7 @@ Every list screen and the dashboard's materials list have an **Export** button: 
 saved as a CSV file that Excel opens (a download in the browser, the Downloads folder on a computer, the app's
 own Download folder on Android). It holds only what the server sent to that person.
 
-**Price list from Excel.** An administrator or inventory manager (permission `price.manage`) opens *Masters, Price lists, Load Excel*,
+**Price list from Excel.** The super admin (permission `price.manage`) opens *Masters, Price lists, Load Excel*,
 chooses the price list workbook (`.xlsx`, or its CSV export), sees how many materials it holds and which rows are left
 out and why, loads it as a draft and approves it. The workbook is the one also loaded into Dhaksha Inventory: columns
 *Material*, *Material Description*, *Dealer Price (DP)*, *GST Rate*, *Dealer margin (DM)* or *Customer Basic price*,

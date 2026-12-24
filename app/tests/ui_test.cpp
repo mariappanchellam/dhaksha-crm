@@ -458,7 +458,7 @@ int main(int argc, char *argv[])
               "parts invoice: the dealer sees its invoice, partly paid");
 
         // the inventory manager loads the price list from the workbook (here its CSV form), and approves it
-        check(as("inv"), "price list: inventory manager signs in");
+        check(as("admin"), "price list: super admin signs in");
         QMetaObject::invokeMethod(current(), "show", Q_ARG(QVariant, QStringLiteral("MastersPage")));
         settle();
         page()->setProperty("chip", "priceLists");

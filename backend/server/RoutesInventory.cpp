@@ -224,7 +224,7 @@ void ApiServer::registerInventoryRoutes()
                           {id, v.toObject().value("componentId").toInteger(), QString::number(positiveQty(v.toObject().value("qty")), 'f', 3)});
             c.audit(QStringLiteral("PARTS_REQUEST_CREATE"), QStringLiteral("parts_request"), id, {}, c.body, {}, crashId);
             if (submit)
-                notifyRole(c.db, QStringLiteral("CHN_INVENTORY_MANAGER"), 0, QStringLiteral("PARTS_REQUEST"), QStringLiteral("PARTS_REQUEST:%1:").arg(id),
+                notifyRole(c.db, QStringLiteral("SUPER_ADMIN"), 0, QStringLiteral("PARTS_REQUEST"), QStringLiteral("PARTS_REQUEST:%1:").arg(id),
                            crashId, 0, QStringLiteral("New parts request"), QStringLiteral("A dealer has requested parts."));
             c.status = 201;
             return QJsonObject{{"partsRequest", c.db.row(QLatin1String(kRequestSelect) + QStringLiteral("WHERE pr.parts_request_id = ?"), {id})}};
@@ -237,7 +237,7 @@ void ApiServer::registerInventoryRoutes()
             if (pr.value("status").toString() != QLatin1String("DRAFT"))
                 fail(409, QStringLiteral("Only a draft request can be submitted."));
             setRequestStatus(c, pr, QStringLiteral("SUBMITTED"));
-            notifyRole(c.db, QStringLiteral("CHN_INVENTORY_MANAGER"), 0, QStringLiteral("PARTS_REQUEST"), QStringLiteral("PARTS_REQUEST:%1:").arg(id),
+            notifyRole(c.db, QStringLiteral("SUPER_ADMIN"), 0, QStringLiteral("PARTS_REQUEST"), QStringLiteral("PARTS_REQUEST:%1:").arg(id),
                        pr.value("crashId").toInteger(), 0, QStringLiteral("New parts request"), QStringLiteral("A dealer has requested parts."));
             return QJsonObject{{"partsRequest", c.db.row(QLatin1String(kRequestSelect) + QStringLiteral("WHERE pr.parts_request_id = ?"), {id})}};
         });

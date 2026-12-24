@@ -86,4 +86,9 @@ ALTER TABLE parts_invoice_lines ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS parts_invoice_line_scope ON parts_invoice_lines;
 CREATE POLICY parts_invoice_line_scope ON parts_invoice_lines USING (
   EXISTS (SELECT 1 FROM parts_invoices p WHERE p.parts_invoice_id = parts_invoice_lines.parts_invoice_id));
+-- 1.8.0: the inventory manager role is removed (Maris, 24 Dec 2026: this CRM has no inventory manager;
+-- the super admin does that work). Accounts that held it keep their other roles.
+DELETE FROM user_roles WHERE role_code = 'CHN_INVENTORY_MANAGER';
+DELETE FROM role_permissions WHERE role_code = 'CHN_INVENTORY_MANAGER';
+DELETE FROM roles WHERE role_code = 'CHN_INVENTORY_MANAGER';
 COMMIT;

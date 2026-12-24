@@ -13,7 +13,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${QT_DESKTOP:?Set QT_DESKTOP to the desktop Qt kit, e.g. ~/Qt/6.11.1/gcc_64}"
 QT_DESKTOP="$(realpath "$QT_DESKTOP")"
-VERSION="${1:-1.7.0}"
+VERSION="${1:-1.7.1}"
 BUILD="${BUILD_DIR:-$ROOT/build/backend}"
 OUT="${OUT_DIR:-$ROOT/build}"
 WEB="${WEB_DIR:-$ROOT/build/web}"

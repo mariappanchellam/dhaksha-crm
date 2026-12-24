@@ -51,8 +51,8 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
   CGST + SGST within the state and IGST across states by the two GSTINs. The invoice keeps seller, buyer, HSN and amounts
   as they were, is never edited (cancelled with a reason while nothing is paid), gets payments and reversals as entries, and
   prints as one page. Only the super admin raises, cancels and records payments; a dealer sees its own.
-  This CRM is run without an inventory manager: the super admin also approves, rejects and dispatches parts requests and
-  enters stock (the inventory manager role still exists and can do the same if it is ever given to someone).
+  This CRM is run without an inventory manager (the role was removed): the super admin approves, rejects and dispatches
+  parts requests, enters stock and loads price lists.
 - **Payments** per category with UTR, FARMS and PO references; part and full payments; reversals
   and adjustments instead of edits; the invoice is fully paid only when every category is settled.
 - **15-day SLA**: the clock starts at first submission and never moves or pauses; bands and
@@ -117,7 +117,7 @@ build/backend/dhaksha_crm_server --db-name crm --db-user crm_api \
 ```
 
 `user_map.csv` has the lines `username,party,code,roles`, for example
-`ravi,CHENNAI,,CHN_INVENTORY_MANAGER` or `kumar,DEALER,DLR-0003,DEALER_ADMIN;DEALER_ACCOUNTS`.
+`ravi,CHENNAI,,CHN_CRM_MANAGER` or `kumar,DEALER,DLR-0003,DEALER_ADMIN;DEALER_ACCOUNTS`.
 Each user keeps the same key, so the same user name and password sign in. Users not in the map
 are listed and skipped.
 

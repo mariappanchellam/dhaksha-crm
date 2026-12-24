@@ -6,7 +6,6 @@ INSERT INTO roles (role_code, scope, description) VALUES
  ('SUPER_ADMIN',           'CHENNAI',  'Users, roles, masters, price lists, settings; no financial approval by default'),
  ('CHN_CRM_MANAGER',       'CHENNAI',  'Crash intake, dealer assignment, repair approval, SLA follow-up'),
  ('CHN_SERVICE_MANAGER',   'CHENNAI',  'Technical review of assessments, QC, invoice technical verification'),
- ('CHN_INVENTORY_MANAGER', 'CHENNAI',  'Stock, parts requests, transfers, price lists (draft)'),
  ('CHN_FINANCE_MANAGER',   'CHENNAI',  'Invoice financial approval, payments, FARMS and PO references'),
  ('MANAGEMENT',            'CHENNAI',  'Read-only dashboards and SLA escalations'),
  ('DEALER_ADMIN',          'DEALER',   'Dealer owner: own users, stock, invoices, payments view'),
@@ -32,11 +31,11 @@ INSERT INTO role_permissions (role_code, permission_code)
 SELECT r, p FROM (VALUES
  -- 21 Dec 2026 (Maris): the administrator also sees prices and loads and approves the price list
  -- 24 Dec 2026 (Maris): only the super admin raises parts invoices to dealers; this CRM is run without an inventory
- -- manager, so the super admin also approves, rejects and dispatches parts requests and enters stock
+ -- manager (the role was removed on 24 Dec 2026), so the super admin also approves, rejects and dispatches parts
+ -- requests and enters stock
  ('SUPER_ADMIN', ARRAY['crash.view_all','inventory.view_all','report.view','user.manage_all','master.manage','price.view_dealer','price.manage','parts_invoice.raise','parts_invoice.view_all','inventory.dispatch','inventory.adjust']),
  ('CHN_CRM_MANAGER', ARRAY['crash.report','crash.view_all','crash.assign','crash.approve_repair','crash.qc','inventory.view_all','price.view_dealer','report.view']),
  ('CHN_SERVICE_MANAGER', ARRAY['crash.view_all','crash.approve_repair','crash.qc','invoice.verify','inventory.view_all','price.view_dealer','report.view']),
- ('CHN_INVENTORY_MANAGER', ARRAY['crash.view_all','inventory.view_all','inventory.dispatch','inventory.adjust','price.view_dealer','price.manage','report.view','parts_invoice.view_all']),
  ('CHN_FINANCE_MANAGER', ARRAY['crash.view_all','price.view_dealer','invoice.approve','payment.record','report.view','parts_invoice.view_all']),
  ('MANAGEMENT', ARRAY['crash.view_all','inventory.view_all','price.view_dealer','report.view','parts_invoice.view_all']),
  ('DEALER_ADMIN', ARRAY['crash.report','crash.view_own','crash.inspect','crash.update_repair','inventory.view_own','inventory.consume','inventory.request','price.view_dealer','invoice.prepare','payment.view_own','user.manage_own','report.view','parts_invoice.view_own']),
