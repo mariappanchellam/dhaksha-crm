@@ -31,7 +31,7 @@ function check(what, ok) { if (!ok) { console.log('FAILED: ' + what); process.ex
   await page.mouse.click(640, 412); await page.keyboard.type(password, { delay: 50 });
   await page.mouse.click(640, 476);
   await page.waitForTimeout(5000);
-  await page.mouse.click(90, 455);  await page.waitForTimeout(1500);    // Masters
+  await page.mouse.click(90, 503);  await page.waitForTimeout(1500);    // Masters (the ninth menu entry for the super admin and the inventory manager)
   await page.mouse.click(875, 151); await page.waitForTimeout(1500);    // Price lists
   await page.mouse.click(1025, 96); await page.waitForTimeout(3500);    // Load Excel -> the file is chosen
   const look = last('POST /api/price-lists/import');
