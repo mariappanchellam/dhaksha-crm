@@ -107,7 +107,8 @@ ListPage {
         RowLayout {
             Layout.fillWidth: true
             Text { text: row.modelData.requestNo; color: Theme.navy; font.pixelSize: 15; font.bold: true; Layout.fillWidth: true }
-            Badge { text: page.statusText(row.modelData.status); tone: Theme.statusColor(row.modelData.status) }
+            // (worked out here, not through the page: a card can outlive its page for a moment when signing out)
+            Badge { text: row.modelData.status === "SUBMITTED" && Api.party === "CHENNAI" ? "Pending" : Theme.label(row.modelData.status); tone: Theme.statusColor(row.modelData.status) }
         }
         Text {
             text: (row.modelData.dealerName || "") + (row.modelData.crashNo ? "  ·  " + row.modelData.crashNo : "") + "  ·  " + Theme.fmtDateTime(row.modelData.createdAt) + "  ·  " + (row.modelData.requestedByName || "")
