@@ -31,8 +31,9 @@ ON CONFLICT (permission_code) DO NOTHING;
 INSERT INTO role_permissions (role_code, permission_code)
 SELECT r, p FROM (VALUES
  -- 21 Dec 2026 (Maris): the administrator also sees prices and loads and approves the price list
- -- 24 Dec 2026 (Maris): only the super admin raises parts invoices to dealers
- ('SUPER_ADMIN', ARRAY['crash.view_all','inventory.view_all','report.view','user.manage_all','master.manage','price.view_dealer','price.manage','parts_invoice.raise','parts_invoice.view_all']),
+ -- 24 Dec 2026 (Maris): only the super admin raises parts invoices to dealers; this CRM is run without an inventory
+ -- manager, so the super admin also approves, rejects and dispatches parts requests and enters stock
+ ('SUPER_ADMIN', ARRAY['crash.view_all','inventory.view_all','report.view','user.manage_all','master.manage','price.view_dealer','price.manage','parts_invoice.raise','parts_invoice.view_all','inventory.dispatch','inventory.adjust']),
  ('CHN_CRM_MANAGER', ARRAY['crash.report','crash.view_all','crash.assign','crash.approve_repair','crash.qc','inventory.view_all','price.view_dealer','report.view']),
  ('CHN_SERVICE_MANAGER', ARRAY['crash.view_all','crash.approve_repair','crash.qc','invoice.verify','inventory.view_all','price.view_dealer','report.view']),
  ('CHN_INVENTORY_MANAGER', ARRAY['crash.view_all','inventory.view_all','inventory.dispatch','inventory.adjust','price.view_dealer','price.manage','report.view','parts_invoice.view_all']),

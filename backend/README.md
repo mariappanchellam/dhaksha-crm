@@ -10,7 +10,7 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
 | `server/` | `dhaksha_crm_server`: sign-in, users, masters, crash, inventory, invoice, payments, SLA job |
 | `shared/`, `third_party/monocypher/` | Crypto copied unchanged from Dhaksha_Inventory, so existing accounts keep working |
 | `tools/keytool.cpp` | `crm_keytool`: command-line stand-in for the client side of the login (tests, first admin) |
-| `tests/e2e.py` | End-to-end test against a real PostgreSQL (445 checks) |
+| `tests/e2e.py` | End-to-end test against a real PostgreSQL (452 checks) |
 
 ## What is built
 
@@ -51,6 +51,8 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
   CGST + SGST within the state and IGST across states by the two GSTINs. The invoice keeps seller, buyer, HSN and amounts
   as they were, is never edited (cancelled with a reason while nothing is paid), gets payments and reversals as entries, and
   prints as one page. Only the super admin raises, cancels and records payments; a dealer sees its own.
+  This CRM is run without an inventory manager: the super admin also approves, rejects and dispatches parts requests and
+  enters stock (the inventory manager role still exists and can do the same if it is ever given to someone).
 - **Payments** per category with UTR, FARMS and PO references; part and full payments; reversals
   and adjustments instead of edits; the invoice is fully paid only when every category is settled.
 - **15-day SLA**: the clock starts at first submission and never moves or pauses; bands and

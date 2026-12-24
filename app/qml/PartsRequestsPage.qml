@@ -48,7 +48,7 @@ ListPage {
             if (to.length === 0) { Theme.error("This dealer has no store yet. Add one under Masters first."); return }
             var fields = [{ key: "fromWarehouseId", label: "From store", type: "pick", options: from, value: from.length === 1 ? from[0].value : undefined, required: true },
                           { key: "toWarehouseId", label: "To the dealer's store", type: "pick", options: to, value: to.length === 1 ? to[0].value : undefined, required: true },
-                          { key: "toOwnership", label: "The dealer receives it as", type: "pick", options: Theme.options(Api.meta.stockOwnerships), value: "CONSIGNMENT", required: true }]
+                          { key: "toOwnership", label: "The dealer receives it as", type: "pick", options: Theme.options(Api.meta.stockOwnerships), value: "DEALER_OWNED", required: true }]
             for (var j = 0; j < r.lines.length; ++j) {
                 var left = r.lines[j].qtyRequested - r.lines[j].qtyDispatched
                 if (left > 0) fields.push({ key: "q" + r.lines[j].componentId, label: r.lines[j].materialCode + "  " + r.lines[j].description + "  (asked " + Theme.qty(r.lines[j].qtyRequested) + ", still to send " + Theme.qty(left) + ")", type: "number", value: left })

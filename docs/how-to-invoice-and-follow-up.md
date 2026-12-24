@@ -10,7 +10,7 @@ invoice page show a **Next step** card with only the buttons that person may pre
 2. **Administrator**: Users. Approve each person's account against their key fingerprint and give the role.
    A dealer needs at least a *Dealer admin*, a *Dealer technician* and a *Dealer accounts* person
    (one person can hold all three).
-3. **Inventory manager**: Stock. The dealer's store needs the parts before they can be used on a repair
+3. **Super admin**: Stock. The dealer's store needs the parts before they can be used on a repair
    (Parts requests, Dispatches, receipt at the dealer).
 
 ## The crash (who does what)
@@ -60,8 +60,8 @@ This is the other direction: parts the dealer **buys** from Dhaksha on a parts r
 
 1. **Once, super admin**: Parts invoices, **Company details**: Dhaksha's name, address, GSTIN, bank. They are printed on every invoice.
 2. **Dealer**: Parts requests, New request, send to Chennai.
-3. **Inventory manager**: Approve, then **Dispatch**. In the dispatch choose *The dealer receives it as: Dealer owned* for parts
-   the dealer buys. Parts sent as *Consignment* stay Dhaksha's and are not invoiced.
+3. **Super admin**: **Approve** (or **Reject**), then **Dispatch**. The dispatch offers *The dealer receives it as: Dealer owned*,
+   which is what a dealer buys and what gets invoiced. Parts sent as *Consignment* stay Dhaksha's and are not invoiced.
 4. **Super admin**: on the request, **Raise invoice**. The dialog shows each part at dealer price with GST and the total, and asks
    for the dealer's GSTIN and address if they are missing. The invoice gets its number (DPI-2026-00001) and is not edited afterwards.
 5. **Super admin or dealer**: open the invoice, **Print or save the tax invoice**, and send it.

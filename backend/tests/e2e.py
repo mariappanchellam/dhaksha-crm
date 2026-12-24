@@ -278,6 +278,16 @@ def main():
     ok([b for b in bal if b["componentId"] == cid][0]["physicalQty"] == 2 and [b for b in bal if b["componentId"] == cid][0]["ownership"] == "CONSIGNMENT", "received as consignment stock")
     ok(expect(200, call("GET", f"/api/parts-requests/{pr_id}", a_admin), "request")["partsRequest"]["status"] == "RECEIVED", "request received")
 
+    # ---- without an inventory manager the super admin runs the parts requests (Maris, 24 Dec 2026) ---
+    pr0 = expect(201, call("POST", "/api/parts-requests", a_admin, {"lines": [{"componentId": cid, "qty": 1}], "submit": True}), "request for the super admin")["partsRequest"]["partsRequestId"]
+    expect(200, call("POST", f"/api/parts-requests/{pr0}/decision", admin, {"approve": True}), "the super admin approves a parts request")
+    expect(201, call("POST", "/api/transfers", admin, {"partsRequestId": pr0, "fromWarehouseId": wh_c, "toWarehouseId": wh_a, "toOwnership": "DEALER_OWNED", "lines": [{"componentId": cid, "qty": 1}]}),
+           "the super admin dispatches it")
+    pr0b = expect(201, call("POST", "/api/parts-requests", a_admin, {"lines": [{"componentId": cid, "qty": 1}], "submit": True}), "another request")["partsRequest"]["partsRequestId"]
+    ok(expect(200, call("POST", f"/api/parts-requests/{pr0b}/decision", admin, {"approve": False, "remarks": "Not needed"}), "the super admin rejects a parts request")["partsRequest"]["status"] == "REJECTED",
+       "rejected by the super admin")
+    expect(403, call("POST", "/api/parts-requests", customer, {"lines": [{"componentId": cid, "qty": 1}], "submit": True}), "a customer cannot raise a parts request")
+
     # ---- parts invoice: the super admin bills the dealer for bought parts on a parts request ------
     # (Maris, 24 Dec 2026: super admin only, dealer price plus GST, bought parts only, the real GST invoice)
     pv = expect(200, call("GET", f"/api/parts-requests/{pr_id}/invoice-preview", admin), "invoice preview of a consignment dispatch")
