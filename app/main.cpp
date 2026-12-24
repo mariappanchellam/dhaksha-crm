@@ -20,8 +20,22 @@ void collect(QtMsgType type, const QMessageLogContext &, const QString &message)
 }
 } // namespace
 
+#ifdef Q_OS_WASM
+#include <emscripten.h>
+#endif
+
 int main(int argc, char *argv[])
 {
+#ifdef Q_OS_WASM
+    // A browser without WebGL (graphics acceleration switched off or blocked, a remote desktop) cannot give Qt Quick a
+    // graphics card to draw with, and the application would stop at once. It then draws by itself: slower, but it works.
+    const int webgl = EM_ASM_INT({
+        try { const c = document.createElement('canvas'); return (c.getContext('webgl2') || c.getContext('webgl')) ? 1 : 0; }
+        catch (e) { return 0; }
+    });
+    if (!webgl)
+        qputenv("QT_QUICK_BACKEND", "software");
+#endif
     QApplication app(argc, argv);   // QApplication: the file chooser needs QtWidgets
     QCoreApplication::setOrganizationName(QStringLiteral("Dhaksha"));
     QCoreApplication::setApplicationName(QStringLiteral("DhakshaCRM"));
