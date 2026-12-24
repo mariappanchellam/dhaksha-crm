@@ -6,11 +6,11 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
 
 | Path | What it holds |
 |---|---|
-| `openapi.yaml` | The API contract: 92 operations, each with the permission it needs |
+| `openapi.yaml` | The API contract: 101 operations, each with the permission it needs |
 | `server/` | `dhaksha_crm_server`: sign-in, users, masters, crash, inventory, invoice, payments, SLA job |
 | `shared/`, `third_party/monocypher/` | Crypto copied unchanged from Dhaksha_Inventory, so existing accounts keep working |
 | `tools/keytool.cpp` | `crm_keytool`: command-line stand-in for the client side of the login (tests, first admin) |
-| `tests/e2e.py` | End-to-end test against a real PostgreSQL (383 checks) |
+| `tests/e2e.py` | End-to-end test against a real PostgreSQL (445 checks) |
 
 ## What is built
 
@@ -46,6 +46,11 @@ in `database/schema.sql` and follows the state diagrams in `docs/`.
   approved price list in force; service and allowance lines entered by the dealer; locked revisions
   (V1, V2, supplementary) that copy lines forward; technical verification, then financial approval
   line by line and per category; approved amounts stored as changes, never rewritten.
+- **Parts invoices** (Maris, 24 Dec 2026): from a dealer's parts request the super admin raises Dhaksha's GST tax invoice
+  for the parts the dealer bought (dealer-owned dispatches; consignment stock is not invoiced), at dealer price plus GST,
+  CGST + SGST within the state and IGST across states by the two GSTINs. The invoice keeps seller, buyer, HSN and amounts
+  as they were, is never edited (cancelled with a reason while nothing is paid), gets payments and reversals as entries, and
+  prints as one page. Only the super admin raises, cancels and records payments; a dealer sees its own.
 - **Payments** per category with UTR, FARMS and PO references; part and full payments; reversals
   and adjustments instead of edits; the invoice is fully paid only when every category is settled.
 - **15-day SLA**: the clock starts at first submission and never moves or pauses; bands and

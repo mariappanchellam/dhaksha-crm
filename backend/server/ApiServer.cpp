@@ -108,6 +108,7 @@ ApiServer::ApiServer(Db *db, const ServerOptions &options, QObject *parent)
     registerCrashRoutes();
     registerInventoryRoutes();
     registerInvoiceRoutes();
+    registerPartsInvoiceRoutes();
 
     // Everything else: CORS pre-flight and (optionally) a static web client.
     m_http.setMissingHandler(this, [this](const QHttpServerRequest &request, QHttpServerResponder &responder) {

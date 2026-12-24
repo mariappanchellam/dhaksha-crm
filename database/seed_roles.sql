@@ -24,20 +24,23 @@ INSERT INTO permissions (permission_code, description) VALUES
  ('invoice.prepare','Prepare and submit invoice revisions'), ('invoice.verify','Technical verification'), ('invoice.approve','Financial approval'),
  ('payment.record','Record payments'), ('payment.view_own','See own payments'),
  ('report.view','Dashboards and reports'), ('user.manage_own','Manage own dealer users'), ('user.manage_all','Manage all users and roles'),
- ('master.manage','Edit masters (models, components, dealers, customers)')
+ ('master.manage','Edit masters (models, components, dealers, customers)'),
+ ('parts_invoice.raise','Raise, cancel and record payment of parts invoices to dealers; company details'),
+ ('parts_invoice.view_all','See all parts invoices'), ('parts_invoice.view_own','See own dealer''s parts invoices')
 ON CONFLICT (permission_code) DO NOTHING;
 INSERT INTO role_permissions (role_code, permission_code)
 SELECT r, p FROM (VALUES
  -- 21 Dec 2026 (Maris): the administrator also sees prices and loads and approves the price list
- ('SUPER_ADMIN', ARRAY['crash.view_all','inventory.view_all','report.view','user.manage_all','master.manage','price.view_dealer','price.manage']),
+ -- 24 Dec 2026 (Maris): only the super admin raises parts invoices to dealers
+ ('SUPER_ADMIN', ARRAY['crash.view_all','inventory.view_all','report.view','user.manage_all','master.manage','price.view_dealer','price.manage','parts_invoice.raise','parts_invoice.view_all']),
  ('CHN_CRM_MANAGER', ARRAY['crash.report','crash.view_all','crash.assign','crash.approve_repair','crash.qc','inventory.view_all','price.view_dealer','report.view']),
  ('CHN_SERVICE_MANAGER', ARRAY['crash.view_all','crash.approve_repair','crash.qc','invoice.verify','inventory.view_all','price.view_dealer','report.view']),
- ('CHN_INVENTORY_MANAGER', ARRAY['crash.view_all','inventory.view_all','inventory.dispatch','inventory.adjust','price.view_dealer','price.manage','report.view']),
- ('CHN_FINANCE_MANAGER', ARRAY['crash.view_all','price.view_dealer','invoice.approve','payment.record','report.view']),
- ('MANAGEMENT', ARRAY['crash.view_all','inventory.view_all','price.view_dealer','report.view']),
- ('DEALER_ADMIN', ARRAY['crash.report','crash.view_own','crash.inspect','crash.update_repair','inventory.view_own','inventory.consume','inventory.request','price.view_dealer','invoice.prepare','payment.view_own','user.manage_own','report.view']),
+ ('CHN_INVENTORY_MANAGER', ARRAY['crash.view_all','inventory.view_all','inventory.dispatch','inventory.adjust','price.view_dealer','price.manage','report.view','parts_invoice.view_all']),
+ ('CHN_FINANCE_MANAGER', ARRAY['crash.view_all','price.view_dealer','invoice.approve','payment.record','report.view','parts_invoice.view_all']),
+ ('MANAGEMENT', ARRAY['crash.view_all','inventory.view_all','price.view_dealer','report.view','parts_invoice.view_all']),
+ ('DEALER_ADMIN', ARRAY['crash.report','crash.view_own','crash.inspect','crash.update_repair','inventory.view_own','inventory.consume','inventory.request','price.view_dealer','invoice.prepare','payment.view_own','user.manage_own','report.view','parts_invoice.view_own']),
  ('DEALER_TECHNICIAN', ARRAY['crash.report','crash.view_own','crash.inspect','crash.update_repair','inventory.view_own','inventory.consume','inventory.request','price.view_customer']),
- ('DEALER_ACCOUNTS', ARRAY['crash.view_own','inventory.view_own','price.view_dealer','invoice.prepare','payment.view_own']),
+ ('DEALER_ACCOUNTS', ARRAY['crash.view_own','inventory.view_own','price.view_dealer','invoice.prepare','payment.view_own','parts_invoice.view_own']),
  ('CUSTOMER', ARRAY['crash.report','crash.view_own','price.view_customer'])
 ) AS m(r, ps), unnest(ps) AS p
 ON CONFLICT DO NOTHING;

@@ -277,6 +277,80 @@ def main():
     ok({b["warehouseId"] for b in bal} == {wh_a}, "dealer sees only its own warehouse")
     ok([b for b in bal if b["componentId"] == cid][0]["physicalQty"] == 2 and [b for b in bal if b["componentId"] == cid][0]["ownership"] == "CONSIGNMENT", "received as consignment stock")
     ok(expect(200, call("GET", f"/api/parts-requests/{pr_id}", a_admin), "request")["partsRequest"]["status"] == "RECEIVED", "request received")
+
+    # ---- parts invoice: the super admin bills the dealer for bought parts on a parts request ------
+    # (Maris, 24 Dec 2026: super admin only, dealer price plus GST, bought parts only, the real GST invoice)
+    pv = expect(200, call("GET", f"/api/parts-requests/{pr_id}/invoice-preview", admin), "invoice preview of a consignment dispatch")
+    ok(pv["lines"] == [] and any("Nothing to invoice" in x for x in pv["problems"]), "consignment parts are not invoiced")
+    pr2 = expect(201, call("POST", "/api/parts-requests", a_admin, {"lines": [{"componentId": cid, "qty": 3}], "submit": True}), "second parts request")["partsRequest"]
+    pr2_id = pr2["partsRequestId"]
+    expect(200, call("POST", f"/api/parts-requests/{pr2_id}/decision", inv, {"approve": True}), "approve second request")
+    expect(201, call("POST", "/api/transfers", inv, {"partsRequestId": pr2_id, "fromWarehouseId": wh_c, "toWarehouseId": wh_a, "toOwnership": "DEALER_OWNED", "lines": [{"componentId": cid, "qty": 2}]}), "dispatch bought parts")
+    expect(403, call("GET", f"/api/parts-requests/{pr2_id}/invoice-preview", inv), "the inventory manager cannot raise a parts invoice")
+    expect(403, call("POST", f"/api/parts-requests/{pr2_id}/invoice", fin, {}), "nor can finance")
+    expect(403, call("POST", f"/api/parts-requests/{pr2_id}/invoice", a_admin, {}), "nor can the dealer")
+    pv = expect(200, call("GET", f"/api/parts-requests/{pr2_id}/invoice-preview", admin), "invoice preview")
+    ok(len(pv["lines"]) == 1 and pv["lines"][0]["qty"] == 2 and any("Dhaksha's GSTIN" in x for x in pv["problems"]) and any("dealer's GSTIN" in x for x in pv["problems"]),
+       "the preview lists the 2 dispatched parts and says what is missing: Dhaksha's and the dealer's GSTIN")
+    expect(409, call("POST", f"/api/parts-requests/{pr2_id}/invoice", admin, {}), "an invoice with missing details is refused")
+    expect(400, call("PUT", "/api/company", admin, {"legalName": "Test Seller Pvt Ltd", "address": "1 Test Road, Chennai", "gstin": "NOTAGSTIN"}), "a wrong GSTIN is refused")
+    expect(403, call("PUT", "/api/company", fin, {"legalName": "X", "address": "Y", "gstin": "33AAAAA0000A1Z5"}), "only the super admin sets the company details")
+    expect(200, call("PUT", "/api/company", admin, {"legalName": "Test Seller Pvt Ltd", "address": "1 Test Road, Chennai", "gstin": "33aaaaa0000a1z5",
+                                                    "bankName": "Test Bank", "bankAccount": "000111", "bankIfsc": "TEST0000001"}), "company details")
+    hsn_before = [x for x in call("GET", "/api/components", admin)[1]["components"] if x["componentId"] == cid][0].get("hsnCode")
+    expect(200, call("PUT", f"/api/components/{cid}", admin, {"hsnCode": ""}), "take the HSN code away")
+    r_ = call("POST", f"/api/parts-requests/{pr2_id}/invoice", admin, {"dealerGstin": "33BBBBB1111B1Z6", "dealerAddress": "2 Dealer Street, Erode"})
+    ok(r_[0] == 409 and "HSN" in r_[1]["error"], "a material without HSN code cannot be invoiced")
+    expect(200, call("PUT", f"/api/components/{cid}", admin, {"hsnCode": hsn_before or "88079000"}), "HSN code back")
+    expect(400, call("POST", f"/api/parts-requests/{pr2_id}/invoice", admin, {"dealerGstin": "123"}), "a wrong dealer GSTIN is refused")
+    price_row = [x for x in call("GET", "/api/prices", fin)[1]["prices"] if x["componentId"] == cid][0]
+    dp, rate = round(float(price_row["dealerPrice"]), 2), float(price_row["gstRate"])
+    pi = expect(201, call("POST", f"/api/parts-requests/{pr2_id}/invoice", admin, {"dealerGstin": "33BBBBB1111B1Z6", "dealerAddress": "2 Dealer Street, Erode"}), "raise the parts invoice")["partsInvoice"]
+    pi_id = pi["partsInvoiceId"]
+    taxable = round(2 * dp, 2); tax = round(taxable * rate, 2)
+    ok(pi["invoiceNo"] == f"DPI-{year}-00001" and len(pi["invoiceNo"]) <= 16 and pi["status"] == "ISSUED" and pi["paymentStatus"] == "UNPAID", "invoice number within the 16 characters GST allows")
+    ok(float(pi["taxableTotal"]) == taxable and round(float(pi["cgst"]) + float(pi["sgst"]), 2) == tax and float(pi["igst"]) == 0 and pi["interState"] is False
+       and round(float(pi["total"]), 2) == round(taxable + tax, 2) and pi["placeOfSupply"] == "33", "same state: dealer price, CGST + SGST, place of supply")
+    full = expect(200, call("GET", f"/api/parts-invoices/{pi_id}", a_admin), "the dealer opens its invoice")["partsInvoice"]
+    ok(full["lines"][0]["hsnCode"] and full["lines"][0]["qty"] == 2 and full["buyer"]["gstin"] == "33BBBBB1111B1Z6" and full["seller"]["gstin"] == "33AAAAA0000A1Z5"
+       and full["amountInWords"].startswith("Rupees ") and full["amountInWords"].endswith("Only"), "the invoice keeps seller, buyer, HSN and the amount in words")
+    ok(len(expect(200, call("GET", "/api/parts-invoices", a_admin), "dealer's parts invoices")["partsInvoices"]) == 1, "the dealer sees its invoice")
+    ok(expect(200, call("GET", "/api/parts-invoices", b_admin), "other dealer's parts invoices")["partsInvoices"] == [], "another dealer does not")
+    expect(404, call("GET", f"/api/parts-invoices/{pi_id}", b_admin), "another dealer cannot open it")
+    expect(403, call("GET", "/api/parts-invoices", customer), "a customer has no parts invoices")
+    doc = expect(200, call("GET", f"/api/parts-invoices/{pi_id}/document", a_admin), "printable invoice")
+    ok("TAX INVOICE" in doc["html"] and pi["invoiceNo"] in doc["html"] and "CGST" in doc["html"] and "33AAAAA0000A1Z5" in doc["html"] and "Tamil Nadu" in doc["html"]
+       and doc["fileName"].endswith(".html"), "the printable page is a tax invoice with number, GSTINs, CGST/SGST and place of supply")
+    ok([x["invoiceNo"] for x in call("GET", f"/api/parts-requests/{pr2_id}", a_admin)[1]["partsRequest"]["partsInvoices"]] == [pi["invoiceNo"]], "the parts request shows its invoice")
+    ok(any("Nothing to invoice" in x for x in call("GET", f"/api/parts-requests/{pr2_id}/invoice-preview", admin)[1]["problems"]), "the same parts are not invoiced twice")
+    # payments: entries, never edits
+    expect(403, call("POST", f"/api/parts-invoices/{pi_id}/payments", a_admin, {"amount": 10}), "the dealer cannot record a payment")
+    expect(403, call("POST", f"/api/parts-invoices/{pi_id}/payments", fin, {"amount": 10}), "nor finance")
+    expect(409, call("POST", f"/api/parts-invoices/{pi_id}/payments", admin, {"amount": float(pi["total"]) + 1}), "more than the invoice is refused")
+    paid = expect(201, call("POST", f"/api/parts-invoices/{pi_id}/payments", admin, {"amount": 100, "reference": "UTR-PI-1", "mode": "NEFT"}), "part payment")["partsInvoice"]
+    ok(paid["paymentStatus"] == "PARTLY_PAID" and round(float(paid["balance"]), 2) == round(float(pi["total"]) - 100, 2) and len(paid["payments"]) == 1, "partly paid, balance worked out")
+    expect(409, call("POST", f"/api/parts-invoices/{pi_id}/cancel", admin, {"reason": "test"}), "a paid invoice cannot be cancelled")
+    expect(400, call("POST", f"/api/parts-invoices/{pi_id}/payments", admin, {"kind": "REVERSAL", "amount": 100}), "a reversal needs a reason")
+    expect(409, call("POST", f"/api/parts-invoices/{pi_id}/payments", admin, {"kind": "REVERSAL", "amount": 500, "remarks": "x"}), "cannot reverse more than was paid")
+    back = expect(201, call("POST", f"/api/parts-invoices/{pi_id}/payments", admin, {"kind": "REVERSAL", "amount": 100, "remarks": "Entered on the wrong invoice"}), "reversal")["partsInvoice"]
+    ok(back["paymentStatus"] == "UNPAID" and len(back["payments"]) == 2, "a reversal stands beside the payment")
+    ok(sql("UPDATE parts_invoice_payments SET amount = 1", check=False).returncode != 0, "payments of parts invoices cannot be edited")
+    ok(sql("UPDATE parts_invoice_lines SET qty = 1", check=False).returncode != 0, "lines of an issued invoice cannot be edited")
+    settled = expect(201, call("POST", f"/api/parts-invoices/{pi_id}/payments", admin, {"amount": float(pi["total"]), "reference": "UTR-PI-2"}), "full payment")["partsInvoice"]
+    ok(settled["paymentStatus"] == "PAID" and float(settled["balance"]) == 0, "fully paid")
+    # the rest of the request, for a dealer in another state: IGST. Then cancel it.
+    expect(201, call("POST", "/api/transfers", inv, {"partsRequestId": pr2_id, "fromWarehouseId": wh_c, "toWarehouseId": wh_a, "toOwnership": "DEALER_OWNED", "lines": [{"componentId": cid, "qty": 1}]}), "dispatch the rest")
+    pi2 = expect(201, call("POST", f"/api/parts-requests/{pr2_id}/invoice", admin, {"dealerGstin": "29BBBBB1111B1Z6"}), "second invoice, other state")["partsInvoice"]
+    ok(pi2["invoiceNo"] == f"DPI-{year}-00002" and pi2["interState"] is True and float(pi2["igst"]) == round(round(dp, 2) * rate, 2) and float(pi2["cgst"]) == 0
+       and pi2["placeOfSupply"] == "29", "other state: IGST, next number")
+    ok("IGST" in call("GET", f"/api/parts-invoices/{pi2['partsInvoiceId']}/document", admin)[1]["html"], "the printable page shows IGST")
+    ok(call("GET", f"/api/parts-invoices/{pi_id}", admin)[1]["partsInvoice"]["buyer"]["gstin"] == "33BBBBB1111B1Z6", "an issued invoice keeps the dealer's details of its day")
+    expect(400, call("POST", f"/api/parts-invoices/{pi2['partsInvoiceId']}/cancel", admin, {}), "cancelling needs a reason")
+    expect(403, call("POST", f"/api/parts-invoices/{pi2['partsInvoiceId']}/cancel", inv, {"reason": "x"}), "only the super admin cancels")
+    gone = expect(200, call("POST", f"/api/parts-invoices/{pi2['partsInvoiceId']}/cancel", admin, {"reason": "Wrong GSTIN"}), "cancel")["partsInvoice"]
+    ok(gone["status"] == "CANCELLED" and gone["paymentStatus"] == "CANCELLED", "cancelled, the number stays used")
+    ok(call("GET", f"/api/parts-requests/{pr2_id}/invoice-preview", admin)[1]["lines"][0]["qty"] == 1, "the parts of a cancelled invoice can be invoiced again")
+    expect(200, call("PUT", f"/api/dealers/{dealer_a['dealerId']}", admin, {"gstin": "33BBBBB1111B1Z6"}), "dealer GSTIN back")
     expect(200, call("POST", f"/api/crashes/{crash_id}/status", a_tech, {"to": "PARTS_AVAILABLE"}), "parts available")
     expect(200, call("POST", f"/api/crashes/{crash_id}/status", a_tech, {"to": "REPAIR_IN_PROGRESS"}), "repair in progress")
 

@@ -73,6 +73,7 @@ private:
     void registerCrashRoutes();
     void registerInventoryRoutes();
     void registerInvoiceRoutes();
+    void registerPartsInvoiceRoutes();
 
     // shared by route files
     QJsonObject crashDetail(Ctx &c, qint64 crashId);

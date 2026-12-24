@@ -5,6 +5,8 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QUrl>
+#include <QDesktopServices>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -671,4 +673,37 @@ void Api::pickFile(const QString &nameFilter, const QJSValue &callback)
         QJSValue cb = callback;
         cb.call({QJSValue(QFileInfo(fileName).fileName()), QJSValue(QString::fromLatin1(content.toBase64())), QJSValue(QString::fromUtf8(content))});
     });
+}
+
+QString Api::openDocument(const QString &fileName, const QString &html)
+{
+    const QByteArray bytes = html.toUtf8();
+    QString file = fileName;
+    file.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9_.-]+")), QStringLiteral("-"));
+#ifdef Q_OS_WASM
+    // A new tab with the page; if the browser blocks the tab, the same page is downloaded instead.
+    EM_ASM({
+        const blob = new Blob([HEAPU8.slice($0, $0 + $1)], { type: 'text/html' });
+        const address = URL.createObjectURL(blob);
+        const tab = window.open(address, '_blank');
+        if (!tab) {
+            const link = document.createElement('a');
+            link.href = address; link.download = UTF8ToString($2);
+            document.body.appendChild(link); link.click(); link.remove();
+        }
+        setTimeout(() => URL.revokeObjectURL(address), 60000);
+    }, bytes.constData(), int(bytes.size()), file.toUtf8().constData());
+    return tr("The invoice is open in a new tab (or in your downloads). Print it there or save it as PDF.");
+#else
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    if (dir.isEmpty() || !QDir().mkpath(dir))
+        dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QDir().mkpath(dir);
+    QSaveFile out(QDir(dir).filePath(file));
+    if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit())
+        return tr("The file could not be written to %1.").arg(dir);
+    const bool opened = !qEnvironmentVariableIsSet("CRM_NO_OPEN") && QDesktopServices::openUrl(QUrl::fromLocalFile(out.fileName()));
+    return opened ? tr("The invoice is open in your browser (saved as %1). Print it there or save it as PDF.").arg(QDir::toNativeSeparators(out.fileName()))
+                  : tr("The invoice is saved as %1. Open it in a browser to print it.").arg(QDir::toNativeSeparators(out.fileName()));
+#endif
 }

@@ -89,6 +89,9 @@ public:
     // Writes the rows as a CSV file that Excel opens: a download in the browser, a file in the Downloads folder elsewhere.
     // Returns the sentence to show the person.
     Q_INVOKABLE QString exportRows(const QString &name, const QVariantList &rows);
+    // Opens a document (a page of HTML, such as a tax invoice) for printing: a new tab in the browser,
+    // a file in the Downloads folder opened with the system's browser elsewhere. Returns the sentence to show.
+    Q_INVOKABLE QString openDocument(const QString &fileName, const QString &html);
 
 signals:
     void serverUrlChanged();

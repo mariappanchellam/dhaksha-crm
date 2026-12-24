@@ -1148,6 +1148,194 @@ paths:
           $ref: '#/components/responses/Error'
       security:
       - session: []
+  /api/company:
+    get:
+      tags:
+      - Parts invoices
+      summary: Dhaksha's details printed on parts invoices
+      description: 'Needs: parts_invoice.raise or parts_invoice.view_all.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+    put:
+      tags:
+      - Parts invoices
+      summary: Set Dhaksha's details (name, address, GSTIN, bank)
+      description: 'Needs: parts_invoice.raise.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/parts-requests/{id}/invoice-preview:
+    get:
+      tags:
+      - Parts invoices
+      summary: What the parts invoice for a request would be, and what is missing
+      description: 'Needs: parts_invoice.raise.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/parts-requests/{id}/invoice:
+    post:
+      tags:
+      - Parts invoices
+      summary: Raise the tax invoice for the bought parts dispatched on a request
+      description: 'Needs: parts_invoice.raise.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/parts-invoices:
+    get:
+      tags:
+      - Parts invoices
+      summary: Parts invoices (a dealer gets its own)
+      description: 'Needs: parts_invoice.view_all, parts_invoice.view_own or parts_invoice.raise.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/parts-invoices/{id}:
+    get:
+      tags:
+      - Parts invoices
+      summary: One parts invoice with lines and payments
+      description: 'Needs: parts_invoice.view_all, parts_invoice.view_own or parts_invoice.raise.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/parts-invoices/{id}/document:
+    get:
+      tags:
+      - Parts invoices
+      summary: The printable tax invoice as one page of HTML
+      description: 'Needs: parts_invoice.view_all, parts_invoice.view_own or parts_invoice.raise.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/parts-invoices/{id}/payments:
+    post:
+      tags:
+      - Parts invoices
+      summary: Record the dealer's payment, or reverse one
+      description: 'Needs: parts_invoice.raise.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
+  /api/parts-invoices/{id}/cancel:
+    post:
+      tags:
+      - Parts invoices
+      summary: Cancel an invoice on which nothing is paid
+      description: 'Needs: parts_invoice.raise.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - session: []
   /api/masters/import:
     post:
       tags:

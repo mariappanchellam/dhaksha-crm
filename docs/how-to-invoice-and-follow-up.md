@@ -54,6 +54,22 @@ submitted again. Nothing already submitted is overwritten. Work that comes up af
 The dealer sees approved and paid amounts on the same invoice page. The customer sees the crash and its status,
 never the invoice or dealer prices.
 
+## The parts invoice (Dhaksha bills the dealer for parts)
+
+This is the other direction: parts the dealer **buys** from Dhaksha on a parts request.
+
+1. **Once, super admin**: Parts invoices, **Company details**: Dhaksha's name, address, GSTIN, bank. They are printed on every invoice.
+2. **Dealer**: Parts requests, New request, send to Chennai.
+3. **Inventory manager**: Approve, then **Dispatch**. In the dispatch choose *The dealer receives it as: Dealer owned* for parts
+   the dealer buys. Parts sent as *Consignment* stay Dhaksha's and are not invoiced.
+4. **Super admin**: on the request, **Raise invoice**. The dialog shows each part at dealer price with GST and the total, and asks
+   for the dealer's GSTIN and address if they are missing. The invoice gets its number (DPI-2026-00001) and is not edited afterwards.
+5. **Super admin or dealer**: open the invoice, **Print or save the tax invoice**, and send it.
+6. **Super admin**: **Record a payment** when the dealer pays (UTR, date). A wrong entry is reversed, never edited.
+   An invoice on which nothing is paid can be cancelled with a reason; its parts can then be invoiced again.
+
+The dealer sees its own parts invoices under Parts invoices; Chennai finance, inventory and management can read all of them.
+
 ## Follow-up: the hard part
 
 The target is payment within **15 days of first submission**. The day count is on every invoice:

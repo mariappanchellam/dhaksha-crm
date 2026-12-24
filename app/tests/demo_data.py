@@ -74,7 +74,7 @@ X(call("POST","/api/drones",admin,{"serialNo":"DEMO0002","modelCode":"T10","cust
 X(call("POST","/api/drones",admin,{"serialNo":"DEMO0003","uin":"UADEMO0003","modelCode":"T10","customerId":cu["customerId"],"saleInvoiceDate":today}))
 comps=[]
 for code,desc,dp,gst in (("D-100","Top plate",1000,0.18),("D-200","Arm assembly",500,0.05),("D-300","Propeller 30 inch",250,0.18),("D-400","Landing gear",800,0.18)):
-    comps.append(X(call("POST","/api/components",admin,{"materialCode":code,"description":desc}))["component"]["componentId"])
+    comps.append(X(call("POST","/api/components",admin,{"materialCode":code,"description":desc,"hsnCode":"88079000"}))["component"]["componentId"])
 whc=X(call("POST","/api/warehouses",admin,{"warehouseCode":"CHN-1","owner":"CHENNAI","name":"Chennai stores"}))["warehouse"]["warehouseId"]
 wha=X(call("POST","/api/warehouses",admin,{"warehouseCode":"A-1","owner":"DEALER","dealerId":da["dealerId"],"name":"Demo Agro store"}))["warehouse"]["warehouseId"]
 X(call("POST","/api/warehouses",admin,{"warehouseCode":"B-1","owner":"DEALER","dealerId":db_["dealerId"],"name":"Sample store"}))
@@ -111,4 +111,11 @@ c2=X(call("POST","/api/crashes",crm,{"serialNo":"DEMO0003","crashAt":now,"descri
 X(call("POST",f"/api/crashes/{c2}/status",crm,{"to":"ACKNOWLEDGED"})); X(call("POST",f"/api/crashes/{c2}/assign",crm,{"dealerId":da["dealerId"]}))
 X(call("POST","/api/crashes",crm,{"serialNo":"DEMO0002","crashAt":now,"description":"Motor stopped in flight"}))
 X(call("POST","/api/parts-requests",dadmin,{"lines":[{"componentId":comps[2],"qty":4}],"submit":True}))
+# a request whose parts the dealer bought and Chennai has dispatched: ready for the super admin to raise the parts invoice
+X(call("PUT","/api/company",admin,{"legalName":"Demo Drones Pvt Ltd","address":"1 Demo Road, Chennai 600001","gstin":"33AAAAA0000A1Z5","phone":"044-0000000",
+                                  "bankName":"Demo Bank","bankAccount":"0001112223","bankIfsc":"DEMO0000001","invoiceNote":"Made-up data for testing."}))
+X(call("PUT",f"/api/dealers/{da['dealerId']}",admin,{"gstin":"33BBBBB1111B1Z6","address":"2 Dealer Street, Erode 638001"}))
+pr3=X(call("POST","/api/parts-requests",dadmin,{"lines":[{"componentId":comps[1],"qty":3}],"submit":True}))["partsRequest"]["partsRequestId"]
+X(call("POST",f"/api/parts-requests/{pr3}/decision",inv,{"approve":True}))
+X(call("POST","/api/transfers",inv,{"partsRequestId":pr3,"fromWarehouseId":whc,"toWarehouseId":wha,"toOwnership":"DEALER_OWNED","lines":[{"componentId":comps[1],"qty":3}],"courier":"Demo courier"}))
 print("demo server ready on", BASE, "- users: admin crm svc inv fin dealer tech acc farmer, password:", PASSWORD)

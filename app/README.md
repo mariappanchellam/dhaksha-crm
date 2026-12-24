@@ -13,6 +13,7 @@ business rules of its own.
 | Dashboard: for roles with reports, key figures (open crashes, open invoices, past day 15, money approved and not paid, days to payment ...), a graph of the last 14 days, invoices by day count, crashes and invoices by status, money pending by dealer; for everyone who may see prices, the materials as picture tiles or a list (searchable; each role sees only the prices it may) | Everyone who may see prices |
 | Crashes, crash page with next-step buttons, report a crash, inspection | Customer, dealer, Chennai CRM and service |
 | Stock, parts requests, dispatches and receipts | Dealer, inventory |
+| Parts invoices: Dhaksha's tax invoice to a dealer for bought parts, raised from the parts request by the super admin; payments; printable page | Super admin; dealer admin and accounts (own), Chennai finance, inventory, management (read) |
 | Invoices (lines, submit, verify, approve, revisions), payments | Dealer accounts, service, finance |
 | Price list, masters, users and registrations | Chennai roles, admin |
 | Notifications, my account | Everyone |

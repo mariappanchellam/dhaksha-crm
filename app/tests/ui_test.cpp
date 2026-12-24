@@ -419,6 +419,44 @@ int main(int argc, char *argv[])
         push("CrashPage", openCrash);
         check(crashStatus() == "CLOSED" && !page()->property("crash").toMap().value("invoice").toMap().contains("invoiceId"), "walk: customer sees the crash closed and no invoice");
 
+        // the super admin raises Dhaksha's tax invoice for the bought parts of a dealer's parts request,
+        // records a payment and prints it; the dealer then sees the invoice
+        check(as("admin"), "parts invoice: super admin signs in");
+        QMetaObject::invokeMethod(current(), "show", Q_ARG(QVariant, QStringLiteral("PartsRequestsPage")));
+        settle();
+        QVariant bought;
+        for (const QVariant &r : page()->property("rows").toList())
+            if (r.toMap().value("status").toString() == QLatin1String("DISPATCHED") && r.toMap().value("partsInvoices").toList().isEmpty()
+                && r.toMap().value("crashNo").toString().isEmpty())
+                bought = r;
+        QMetaObject::invokeMethod(page(), "raiseInvoice", Q_ARG(QVariant, bought));
+        const bool asksInvoice = waitFor([&] { return form()->property("opened").toBool(); }, 15000);
+        const QString invoiceText = form()->property("spec").toMap().value("text").toString();
+        check(bought.isValid() && asksInvoice && invoiceText.contains(QLatin1String("CGST")) && invoiceText.contains(QLatin1String("at dealer price")),
+              "parts invoice: the dialog shows the parts, dealer price, CGST + SGST and the total");
+        check(fill(), "parts invoice: raised");
+        check(waitFor([&] { return page()->property("inv").toMap().value("invoiceNo").toString().startsWith(QLatin1String("DPI-")); }, 15000)
+                  && page()->property("inv").toMap().value("paymentStatus").toString() == QLatin1String("UNPAID"),
+              "parts invoice: the invoice opens with its number, not paid");
+        qputenv("CRM_NO_OPEN", "1");   // the test must not start a browser
+        const QDir downloads2(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+        QMetaObject::invokeMethod(page(), "printIt");
+        const QString invoiceFile = QStringLiteral("Tax-invoice-%1.html").arg(page()->property("inv").toMap().value("invoiceNo").toString());
+        QFile printed(downloads2.filePath(invoiceFile));
+        check(waitFor([&] { return printed.exists(); }, 15000) && printed.open(QIODevice::ReadOnly) && printed.readAll().contains("TAX INVOICE"),
+              "parts invoice: the printable tax invoice is saved");
+        printed.close();
+        printed.remove();
+        run("recordPayment");
+        check(fill({{"amount", 100}, {"reference", "UTR-WALK-PI"}}) && page()->property("inv").toMap().value("paymentStatus").toString() == QLatin1String("PARTLY_PAID"),
+              "parts invoice: a part payment is recorded");
+        check(as("dealer"), "parts invoice: dealer signs in");
+        QMetaObject::invokeMethod(current(), "show", Q_ARG(QVariant, QStringLiteral("PartsInvoiceListPage")));
+        settle();
+        check(waitFor([&] { return page()->property("rows").toList().size() == 1; }, 15000)
+                  && page()->property("rows").toList().first().toMap().value("paymentStatus").toString() == QLatin1String("PARTLY_PAID"),
+              "parts invoice: the dealer sees its invoice, partly paid");
+
         // the inventory manager loads the price list from the workbook (here its CSV form), and approves it
         check(as("inv"), "price list: inventory manager signs in");
         QMetaObject::invokeMethod(current(), "show", Q_ARG(QVariant, QStringLiteral("MastersPage")));
@@ -495,6 +533,7 @@ int main(int argc, char *argv[])
             settle();
             check(waitFor([&] { return page()->property("materials").toList().size() > 0; }, 15000), "masters: the administrator sees the materials with their pictures and prices on the dashboard");
         }
+
         check(g_problems.size() == before, "walk: no warnings");
         signOut();
     }

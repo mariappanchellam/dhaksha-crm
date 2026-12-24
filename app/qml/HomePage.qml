@@ -19,6 +19,7 @@ Item {
             { page: "StockPage", label: "Stock", show: c("inventory.view_own") || c("inventory.view_all") },
             { page: "PartsRequestsPage", label: "Parts requests", show: c("inventory.request") || c("inventory.dispatch") || c("inventory.view_all") },
             { page: "TransfersPage", label: "Dispatches", show: c("inventory.request") || c("inventory.dispatch") || c("inventory.view_all") },
+            { page: "PartsInvoiceListPage", label: "Parts invoices", show: c("parts_invoice.view_all") || c("parts_invoice.view_own") || c("parts_invoice.raise") },
             { page: "InvoiceListPage", label: "Invoices", show: c("invoice.prepare") || c("invoice.verify") || c("invoice.approve") || c("payment.record") || c("payment.view_own") || c("report.view") },
             { page: "PaymentsPage", label: "Payments", show: c("payment.record") || c("payment.view_own") },
             { page: "PricesPage", label: "Price list", show: c("price.view_customer") || c("price.view_dealer") },

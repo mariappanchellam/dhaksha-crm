@@ -30,6 +30,9 @@ const char kRequestSelect[] =
     "   'description', co.description, 'qty_requested', l.qty_requested, 'qty_dispatched', l.qty_dispatched,"
     "   'qty_received', l.qty_received) ORDER BY co.material_code), '[]')"
     "  FROM parts_request_lines l JOIN components co USING (component_id) WHERE l.parts_request_id = pr.parts_request_id) AS lines"
+    // the parts invoices raised on the request (a dealer sees its own; row-level security)
+    " , (SELECT coalesce(json_agg(json_build_object('parts_invoice_id', p.parts_invoice_id, 'invoice_no', p.invoice_no, 'total', p.total) ORDER BY p.parts_invoice_id), '[]')"
+    "  FROM parts_invoices p WHERE p.parts_request_id = pr.parts_request_id AND p.status = 'ISSUED') AS parts_invoices"
     " FROM parts_requests pr JOIN dealers d USING (dealer_id) JOIN users u ON u.user_id = pr.requested_by"
     " LEFT JOIN crash_reports cr ON cr.crash_id = pr.crash_id ";
 const char kTransferSelect[] =

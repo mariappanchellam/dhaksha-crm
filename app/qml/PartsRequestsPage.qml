@@ -68,6 +68,36 @@ ListPage {
                 } })
         })
     }
+    // The super admin raises Dhaksha's tax invoice for the bought parts that were dispatched on the request.
+    function raiseInvoice(r) {
+        Api.call("GET", "/api/parts-requests/" + r.partsRequestId + "/invoice-preview", null, function(ok, pv, error) {
+            if (!ok) { Theme.error(error); return }
+            var needDealer = false, other = []
+            for (var i = 0; i < pv.problems.length; ++i) {
+                if (pv.problems[i].indexOf("dealer's GSTIN") >= 0 || pv.problems[i].indexOf("dealer's address") >= 0) needDealer = true
+                else other.push(pv.problems[i])
+            }
+            if (other.length > 0) { Theme.error(other.join("  ")); return }
+            var lines = []
+            for (var j = 0; j < pv.lines.length; ++j)
+                lines.push(pv.lines[j].materialCode + "  " + pv.lines[j].description + ":  " + Theme.qty(pv.lines[j].qty) + " × " + Theme.money(pv.lines[j].unitPrice) + " + GST " + Theme.percent(pv.lines[j].gstRate) + " = " + Theme.money(pv.lines[j].lineTotal))
+            lines.push("Taxable value " + Theme.money(pv.taxableTotal) + ",  " + (pv.interState ? "IGST " + Theme.money(pv.igst) : "CGST " + Theme.money(pv.cgst) + " + SGST " + Theme.money(pv.sgst)) + ",  total " + Theme.money(pv.total))
+            lines.push("Billed to " + pv.buyer.legalName + " at dealer price. Once raised, the invoice is not edited; it can be cancelled while nothing is paid.")
+            var fields = []
+            if (needDealer) {
+                lines.push("The dealer's GSTIN and address are needed on a tax invoice; they are saved with the dealer.")
+                fields.push({ key: "dealerGstin", label: "Dealer's GSTIN (15 characters)", required: true, value: pv.buyer.gstin })
+                fields.push({ key: "dealerAddress", label: "Dealer's address", type: "area", required: true, value: pv.buyer.address })
+            }
+            form.show({ title: "Raise the tax invoice for " + r.requestNo + "?", text: lines.join("\n"), okText: "Raise invoice", fields: fields,
+                onOk: function(v) {
+                    act("POST", "/api/parts-requests/" + r.partsRequestId + "/invoice", v, function(data) {
+                        page.load()
+                        Theme.open("PartsInvoicePage", { partsInvoiceId: data.partsInvoice.partsInvoiceId })
+                    }, "Invoice raised.")
+                } })
+        })
+    }
     actions: Btn { visible: Api.can("inventory.request") && Api.party === "DEALER"; text: "New request"; highlighted: true; onClicked: Theme.open("NewPartsRequestPage", {}) }
     delegate: Card {
         id: row
@@ -101,6 +131,13 @@ ListPage {
             Btn { visible: Api.can("inventory.dispatch") && row.modelData.status === "SUBMITTED"; text: "Approve"; highlighted: true; onClicked: page.decide(row.modelData, true) }
             Btn { visible: Api.can("inventory.dispatch") && row.modelData.status === "SUBMITTED"; text: "Reject"; onClicked: page.decide(row.modelData, false) }
             Btn { visible: Api.can("inventory.dispatch") && (row.modelData.status === "APPROVED" || row.modelData.status === "PARTIALLY_DISPATCHED"); text: "Dispatch"; highlighted: true; onClicked: page.dispatch(row.modelData) }
+            Btn { objectName: "raiseInvoice"; visible: Api.can("parts_invoice.raise") && ["PARTIALLY_DISPATCHED", "DISPATCHED", "RECEIVED"].indexOf(row.modelData.status) >= 0
+                  text: "Raise invoice"; highlighted: true; onClicked: page.raiseInvoice(row.modelData) }
+            Repeater {
+                model: (Api.can("parts_invoice.view_all") || Api.can("parts_invoice.view_own") || Api.can("parts_invoice.raise")) ? (row.modelData.partsInvoices || []) : []
+                delegate: Btn { required property var modelData; text: "Invoice " + modelData.invoiceNo; flat: true
+                                onClicked: Theme.open("PartsInvoicePage", { partsInvoiceId: modelData.partsInvoiceId }) }
+            }
             Btn { visible: Api.can("inventory.request") && Api.party === "DEALER" && ["DRAFT", "SUBMITTED", "APPROVED"].indexOf(row.modelData.status) >= 0; text: "Cancel request"; flat: true
                      onClicked: page.form.show({ title: "Cancel " + row.modelData.requestNo + "?", okText: "Cancel request", danger: true, fields: [{ key: "remarks", label: "Reason", type: "text" }],
                          onOk: function(v) { page.act("POST", "/api/parts-requests/" + row.modelData.partsRequestId + "/cancel", v, null, "Request cancelled.") } }) }

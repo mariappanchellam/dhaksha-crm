@@ -31,7 +31,8 @@ qt_add_executable(dhaksha_crm_server
     third_party/miniz/miniz.c
     server/RoutesCrash.cpp
     server/RoutesInventory.cpp
-    server/RoutesInvoice.cpp)
+    server/RoutesInvoice.cpp
+    server/RoutesPartsInvoice.cpp)
 target_include_directories(dhaksha_crm_server PRIVATE third_party/miniz)
 set_source_files_properties(third_party/miniz/miniz.c PROPERTIES SKIP_AUTOMOC ON)
 target_link_libraries(dhaksha_crm_server PRIVATE dhaksha_crypto Qt6::Network Qt6::Sql Qt6::HttpServer)

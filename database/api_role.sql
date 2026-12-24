@@ -22,5 +22,7 @@ REVOKE UPDATE ON crm.payment_transactions, crm.inventory_transactions, crm.audit
                  crm.approval_records, crm.invoice_approved_amounts, crm.invoice_sla_events,
                  crm.crash_status_history FROM :"api_role";
 -- Roles and permissions are changed by a reviewed SQL file (seed_roles.sql), not by the API.
+-- Parts invoice lines and payments are written once.
+REVOKE UPDATE ON crm.parts_invoice_lines, crm.parts_invoice_payments FROM :"api_role";
 REVOKE INSERT, UPDATE ON crm.roles, crm.permissions, crm.role_permissions FROM :"api_role";
 COMMIT;
