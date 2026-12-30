@@ -16,6 +16,10 @@ Page {
     property string searchHint: "Search"
     property var filter: function(row, text, chip) { return true }
     property alias delegate: list.delegate
+    // Small boxes side by side instead of one row per record: give `tile` (the box) and, if wanted, its size.
+    property Component tile: null
+    property int tileWidth: 168            // the least width of a box; boxes share the width of the screen evenly
+    property int tileHeight: 104
     property alias form: formDialog
     property alias actions: actionRow.data  // buttons shown beside the search box
     // Every list can be saved as a file: the rows that are shown now, as the server sent them for this person.
@@ -80,14 +84,32 @@ Page {
             text: page.failure; color: Theme.bad; font.pixelSize: 14
             Layout.fillWidth: true; Layout.maximumWidth: 780; Layout.alignment: Qt.AlignHCenter; wrapMode: Text.Wrap
         }
+        GridView {
+            id: grid
+            visible: page.tile !== null
+            Layout.fillWidth: true; Layout.fillHeight: true
+            clip: true
+            readonly property int columns: Math.max(2, Math.floor(width / page.tileWidth))
+            cellWidth: Math.floor(width / columns)
+            cellHeight: page.tileHeight
+            model: visible ? page.shown : []
+            delegate: page.tile
+            ScrollBar.vertical: ScrollBar {}
+            Text {
+                anchors.centerIn: parent
+                visible: grid.count === 0 && !page.loading && page.failure === ""
+                text: page.emptyText; color: Theme.muted; font.pixelSize: 15
+            }
+        }
         ListView {
             id: list
+            visible: page.tile === null
             Layout.fillWidth: true; Layout.fillHeight: true
             Layout.maximumWidth: 780
             Layout.alignment: Qt.AlignHCenter
             clip: true
             spacing: 8
-            model: page.shown
+            model: visible ? page.shown : []
             ScrollBar.vertical: ScrollBar {}
             Text {
                 anchors.centerIn: parent

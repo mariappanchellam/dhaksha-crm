@@ -148,7 +148,7 @@ Dialog {
     }
 
     footer: DialogButtonBox {
-        Btn { text: "Cancel"; flat: true; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+        Btn { text: "Cancel"; flat: true; visible: !dialog.spec.noCancel; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
         Btn {
             objectName: "formOk"
             text: dialog.spec.okText || "OK"

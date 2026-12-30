@@ -17,25 +17,42 @@ ListPage {
             if (ok) rows = data.prices
         })
     }
-    delegate: Card {
+    // One small box per product: its number, its name and its price. The other figures the person may see
+    // (before GST, dealer price, margin, cost) show when the box is pressed.
+    function details(row) {
+        var lines = ["Customer price incl. GST " + Theme.percent(row.gstRate) + ":  " + Theme.money(row.customerPriceInclGst)]
+        if (row.customerBasicPrice !== undefined) lines.push("Before GST:  " + Theme.money(row.customerBasicPrice))
+        if (row.dealerPrice !== undefined) lines.push("Dealer price:  " + Theme.money(row.dealerPrice))
+        if (row.dealerMarginPct !== undefined) lines.push("Dealer margin:  " + Theme.percent(row.dealerMarginPct))
+        if (row.procurementCost !== undefined && row.procurementCost !== null) lines.push("Cost:  " + Theme.money(row.procurementCost))
+        if (row.hsnCode) lines.push("HSN:  " + row.hsnCode)
+        return lines.join("\n")
+    }
+    function showDetails(row) {
+        form.show({ title: (row.materialCode || "") + "  " + (row.description || ""), text: details(row), okText: "Close", noCancel: true, fields: [], onOk: function() {} })
+    }
+    tile: Item {
+        id: box
         required property var modelData
-        width: ListView.view.width
-        spacing: 3
-        RowLayout {
-            Layout.fillWidth: true
-            Text { text: (modelData.materialCode || "") + "  " + (modelData.description || ""); color: Theme.navy; font.pixelSize: 15; font.bold: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
-            Text { text: Theme.money(modelData.customerPriceInclGst); color: Theme.text; font.pixelSize: 15; font.bold: true }
-        }
-        Text {
-            text: {
-                var parts = ["Customer price incl. GST " + Theme.percent(modelData.gstRate)]
-                if (modelData.customerBasicPrice !== undefined) parts.push("before GST " + Theme.money(modelData.customerBasicPrice))
-                if (modelData.dealerPrice !== undefined) parts.push("dealer price " + Theme.money(modelData.dealerPrice))
-                if (modelData.dealerMarginPct !== undefined) parts.push("margin " + Theme.percent(modelData.dealerMarginPct))
-                if (modelData.procurementCost !== undefined && modelData.procurementCost !== null) parts.push("cost " + Theme.money(modelData.procurementCost))
-                return parts.join("  ·  ")
+        width: GridView.view.cellWidth
+        height: GridView.view.cellHeight
+        Rectangle {
+            anchors { fill: parent; margins: 4 }
+            radius: 10
+            color: press.pressed ? Theme.soft : Theme.card
+            border.color: Theme.line
+            Column {
+                anchors { fill: parent; margins: 10 }
+                spacing: 2
+                Text { text: box.modelData.materialCode || ""; color: Theme.navy; font.pixelSize: 13; font.bold: true; width: parent.width; elide: Text.ElideRight }
+                Text {
+                    text: box.modelData.description || ""; color: Theme.muted; font.pixelSize: 12
+                    width: parent.width; height: 30; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                }
+                Text { text: Theme.money(box.modelData.customerPriceInclGst); color: Theme.text; font.pixelSize: 16; font.bold: true; width: parent.width; elide: Text.ElideRight }
+                Text { text: "incl. GST " + Theme.percent(box.modelData.gstRate); color: Theme.muted; font.pixelSize: 11 }
             }
-            color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.Wrap
+            MouseArea { id: press; anchors.fill: parent; onClicked: page.showDetails(box.modelData) }
         }
     }
 }
